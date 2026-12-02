@@ -120,11 +120,16 @@ public final class Clipboard {
         Selection sel = Selection.INSTANCE;
         boolean shaped = sel.plainBox() == null;
         BlockState outside = Blocks.STRUCTURE_VOID.defaultBlockState();
+        // Optionally the selection's air too: the schematic then never asks for anything to be cleared.
+        boolean airAsVoid = SlopmaticaConfig.get().saveAirAsVoid;
         for (int y = 0; y < sy; y++) {
             for (int z = 0; z < sz; z++) {
                 for (int x = 0; x < sx; x++) {
                     pos.set(box.minX() + x, box.minY() + y, box.minZ() + z);
                     BlockState state = shaped && !sel.contains(pos.getX(), pos.getY(), pos.getZ()) ? outside : level.getBlockState(pos);
+                    if (airAsVoid && state.isAir()) {
+                        state = outside;
+                    }
                     Integer id = ids.get(state);
                     if (id == null) {
                         id = palette.size();

@@ -108,6 +108,7 @@ public class SlopmaticaOptionsScreen extends OptionsSubScreen {
         list.addHeader(Component.translatable("slopmatica.options.paste"));
         list.addSmall(
             toggle("slopmatica.options.include_nbt", c.includeNbt, v -> c.includeNbt = v, false),
+            toggle("slopmatica.options.save_air_void", c.saveAirAsVoid, v -> c.saveAirAsVoid = v, false),
             cycle("slopmatica.options.paste_replace", PlacementBuilder.Replace.values(), c.pasteReplace, v -> c.pasteReplace = v)
         );
         list.addSmall(cycle("slopmatica.options.corner_mode", SlopmaticaConfig.CornerMode.values(), c.cornerMode, v -> c.cornerMode = v), null);

@@ -58,6 +58,13 @@ public class SaveSelectionScreen extends Screen {
                 SlopmaticaConfig.get().includeNbt = v;
                 SlopmaticaConfig.get().save();
             }));
+        y += 24;
+        addRenderableWidget(CycleButton.onOffBuilder(SlopmaticaConfig.get().saveAirAsVoid)
+            .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.options.save_air_void.tooltip")))
+            .create(left, y, MetaFields.W, 20, Component.translatable("slopmatica.options.save_air_void"), (b, v) -> {
+                SlopmaticaConfig.get().saveAirAsVoid = v;
+                SlopmaticaConfig.get().save();
+            }));
         y += 32;
         // The schematic's settings, all optional. Position and origin show their defaults in grey:
         // where the selection is, and the middle of its bottom layer.

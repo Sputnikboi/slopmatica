@@ -123,6 +123,8 @@ public final class SlopmaticaConfig {
     public boolean autoLayer = true;
     /** Copy block entity data (chest contents, sign text) and entities (frames, armor stands), and paste them. */
     public boolean includeNbt = true;
+    /** Copying saves the selection's air as structure void ("leave whatever is there") instead of "must be empty". */
+    public boolean saveAirAsVoid = false;
     /** The file format copies are saved in. */
     public SchematicFormats copyFormat = SchematicFormats.SLOPMATIC;
     public CornerMode cornerMode = CornerMode.DYNAMIC;

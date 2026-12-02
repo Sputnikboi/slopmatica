@@ -154,6 +154,8 @@
   "slopmatica.options.block_info": "Block Info Panel",
   "slopmatica.options.block_info.tooltip": "Top right: the schematic block under your crosshair, its status, and for yellow and red blocks exactly what differs (placed → wanted).",
   "slopmatica.options.include_nbt": "NBT Data",
+  "slopmatica.options.save_air_void": "Air as Structure Void",
+  "slopmatica.options.save_air_void.tooltip": "Save the selection's air as structure void, which means \"leave whatever is there\": the schematic then only asks for its blocks, never for anything to be cleared away. Off: air means the spot must be empty. Structure void blocks you placed in the world are always saved as they are.",
   "slopmatica.options.include_nbt.tooltip": "Copy and paste block data (chest contents, sign text, banner patterns) and entities (item frames, armor stands, paintings, mobs). Off: blocks only.",
   "key.slopmatica.toggle_easy_place": "Toggle Easy Place",
   "key.slopmatica.toggle_replace_block": "Toggle Replace Block",
