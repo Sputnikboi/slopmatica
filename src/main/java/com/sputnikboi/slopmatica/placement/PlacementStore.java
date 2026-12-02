@@ -152,6 +152,8 @@ public final class PlacementStore {
                 p.setSelectedMaterials(items(entry, "selectedMaterials"));
                 p.ignoreWarnings = entry.has("ignoreWarnings") && entry.get("ignoreWarnings").getAsBoolean();
                 p.setIgnoredMaterials(items(entry, "ignoredMaterials"));
+                p.setHiddenMaterials(items(entry, "hiddenMaterials"));
+                p.setIgnoreAir(entry.has("ignoreAir") && entry.get("ignoreAir").getAsBoolean());
                 if (entry.has("panel") && entry.get("panel").isJsonObject()) {
                     JsonObject panel = entry.getAsJsonObject("panel");
                     p.panelOpen = panel.has("open") && panel.get("open").getAsBoolean();
@@ -209,6 +211,8 @@ public final class PlacementStore {
             e.add("selectedMaterials", items(p.selectedMaterials()));
             e.addProperty("ignoreWarnings", p.ignoreWarnings);
             e.add("ignoredMaterials", items(p.ignoredMaterials()));
+            e.add("hiddenMaterials", items(p.hiddenMaterials()));
+            e.addProperty("ignoreAir", p.ignoreAir());
             JsonObject panel = new JsonObject();
             panel.addProperty("open", p.panelOpen);
             panel.addProperty("pinned", p.panelPinned);

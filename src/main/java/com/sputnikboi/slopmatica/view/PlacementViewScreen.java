@@ -180,6 +180,25 @@ public class PlacementViewScreen extends Screen {
                 }).bounds(x, y, LEFT_W, B).tooltip(Tooltip.create(Component.translatable("slopmatica.recommend.ignore.tooltip"))).build());
                 y += B + GAP;
             }
+            addRenderableWidget(Button.builder(Component.translatable(current.ignoreAir() ? "slopmatica.view.air.ignored" : "slopmatica.view.air.counted"), b -> {
+                current.setIgnoreAir(!current.ignoreAir());
+                com.sputnikboi.slopmatica.placement.PlacementManager.INSTANCE.changed();
+                com.sputnikboi.slopmatica.placement.PlacementStore.INSTANCE.markDirty();
+                rebuildWidgets();
+            }).bounds(x, y, LEFT_W, B).tooltip(Tooltip.create(Component.translatable("slopmatica.view.air.tooltip"))).build());
+            y += B + GAP;
+            if (!current.hiddenMaterials().isEmpty()) {
+                addRenderableWidget(Button.builder(Component.translatable("slopmatica.view.unhide", current.hiddenMaterials().size()), b -> {
+                    java.util.Set<net.minecraft.world.item.Item> ignored = new java.util.LinkedHashSet<>(current.ignoredMaterials());
+                    ignored.removeAll(current.hiddenMaterials());
+                    current.setIgnoredMaterials(ignored);
+                    current.setHiddenMaterials(java.util.Set.of());
+                    com.sputnikboi.slopmatica.placement.PlacementManager.INSTANCE.changed();
+                    com.sputnikboi.slopmatica.placement.PlacementStore.INSTANCE.markDirty();
+                    rebuildWidgets();
+                }).bounds(x, y, LEFT_W, B).tooltip(Tooltip.create(Component.translatable("slopmatica.view.unhide.tooltip"))).build());
+                y += B + GAP;
+            }
             addRenderableWidget(Button.builder(Component.translatable("slopmatica.info.button"),
                 b -> minecraft.gui.setScreen(new com.sputnikboi.slopmatica.gui.SchematicInfoScreen(this, current.schematic().source(), current)))
                 .bounds(x, y, LEFT_W, B).build());

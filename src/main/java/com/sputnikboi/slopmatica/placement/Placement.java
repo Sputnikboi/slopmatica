@@ -36,6 +36,10 @@ public final class Placement {
     private com.sputnikboi.slopmatica.split.@Nullable SplitMask mask;
     /** Materials left out of the material panel's counts. */
     private Set<Item> ignoredMaterials = Set.of();
+    /** Materials not drawn, aimed at or built (Easy Place); also left out of the counts. */
+    private Set<Item> hiddenMaterials = Set.of();
+    /** The schematic's air has no opinion: not outlined as "should be air", and pasting never clears with it. */
+    private boolean ignoreAir;
     /** The floating material panel: open in the placement view, pinned to stay on screen outside it, and where. */
     public boolean panelOpen, panelPinned;
     public int panelX = -1, panelY = -1;
@@ -48,7 +52,7 @@ public final class Placement {
         this.schematic = schematic;
         this.name = name;
         this.dimension = dimension;
-        this.transform = new Transform(schematic, origin, Rotation.NONE, Mirror.NONE, null, Layers.INSTANCE.minY(), Layers.INSTANCE.maxY(), Set.of(), null);
+        this.transform = new Transform(schematic, origin, Rotation.NONE, Mirror.NONE, null, Layers.INSTANCE.minY(), Layers.INSTANCE.maxY(), Set.of(), null, Set.of(), false);
     }
 
     public Schematic schematic() {
@@ -153,6 +157,37 @@ public final class Placement {
         ignoredMaterials = Set.copyOf(items);
     }
 
+    public Set<Item> hiddenMaterials() {
+        return hiddenMaterials;
+    }
+
+    public void setHiddenMaterials(Set<Item> items) {
+        hiddenMaterials = Set.copyOf(items);
+        refresh();
+    }
+
+    /** Hides a material (and leaves it out of the counts), or shows and counts it again. */
+    public void toggleHidden(Item item) {
+        boolean hide = !hiddenMaterials.contains(item);
+        Set<Item> ignored = new LinkedHashSet<>(ignoredMaterials);
+        if (hide) {
+            ignored.add(item);
+        } else {
+            ignored.remove(item);
+        }
+        ignoredMaterials = Set.copyOf(ignored);
+        setHiddenMaterials(toggled(hiddenMaterials, item));
+    }
+
+    public boolean ignoreAir() {
+        return ignoreAir;
+    }
+
+    public void setIgnoreAir(boolean ignoreAir) {
+        this.ignoreAir = ignoreAir;
+        refresh();
+    }
+
     /** Rebuilds the transform after a crop, material or {@link Layers} change. */
     public void refresh() {
         Transform t = transform;
@@ -160,7 +195,7 @@ public final class Placement {
     }
 
     private void rebuild(BlockPos origin, Rotation rotation, Mirror mirror) {
-        transform = new Transform(schematic, origin, rotation, mirror, crop, Layers.INSTANCE.minY(), Layers.INSTANCE.maxY(), selectedMaterials, mask);
+        transform = new Transform(schematic, origin, rotation, mirror, crop, Layers.INSTANCE.minY(), Layers.INSTANCE.maxY(), selectedMaterials, mask, hiddenMaterials, ignoreAir);
     }
 
     /** Toggles one material in a set, keeping insertion order. */
@@ -185,10 +220,15 @@ public final class Placement {
         private final int shownMinY, shownMaxY;
         private final Set<Item> shownItems;
         private final com.sputnikboi.slopmatica.split.@Nullable SplitMask mask;
+        private final Set<Item> hiddenItems;
+        private final boolean ignoreAir;
 
         Transform(Schematic schematic, BlockPos origin, Rotation rotation, Mirror mirror, @Nullable BoundingBox crop,
-                  int shownMinY, int shownMaxY, Set<Item> shownItems, com.sputnikboi.slopmatica.split.@Nullable SplitMask mask) {
+                  int shownMinY, int shownMaxY, Set<Item> shownItems, com.sputnikboi.slopmatica.split.@Nullable SplitMask mask,
+                  Set<Item> hiddenItems, boolean ignoreAir) {
             this.mask = mask;
+            this.hiddenItems = hiddenItems;
+            this.ignoreAir = ignoreAir;
             this.origin = origin;
             this.rotation = rotation;
             this.mirror = mirror;
@@ -276,7 +316,7 @@ public final class Placement {
 
         /**
          * What is drawn and can be aimed at: {@link #stateAt}, minus blocks outside the layer range,
-         * the split preview's mask and materials not selected (those have no opinion, so rays pass through them). Material
+         * the split preview's mask, materials not selected or hidden, and air when it is ignored (those have no opinion, so rays pass through them). Material
          * lists, pasting and Easy Place's inventory checks use the whole schematic instead.
          */
         public @Nullable BlockState shownStateAt(int wx, int wy, int wz) {
@@ -292,6 +332,13 @@ public final class Placement {
             }
             if (state != null && !shownItems.isEmpty() && !state.isAir() && !shownItems.contains(state.getBlock().asItem())
                 && !shownItems.contains(Objects.requireNonNullElse(com.sputnikboi.slopmatica.verify.MaterialList.bucketFor(state), Items.AIR))) {
+                return null;
+            }
+            if (state != null && state.isAir() && ignoreAir) {
+                return null;
+            }
+            if (state != null && !hiddenItems.isEmpty() && !state.isAir() && (hiddenItems.contains(state.getBlock().asItem())
+                || hiddenItems.contains(Objects.requireNonNullElse(com.sputnikboi.slopmatica.verify.MaterialList.bucketFor(state), Items.AIR)))) {
                 return null;
             }
             return state;

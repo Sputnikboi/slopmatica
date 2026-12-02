@@ -278,6 +278,14 @@ public final class DevHarness {
                 for (var p : PlacementManager.INSTANCE.placements()) {
                     LOGGER.info("dev stateat {} {} {} {} (visible {}): want {} shown {}", x, y, z, p.name(), p.visible(), p.transform().stateAt(x, y, z), p.transform().shownStateAt(x, y, z));
                 }
+            } else if (step.startsWith("hide ")) {
+                // hide <item id>: toggles hiding a material on the selected placement (as shift-clicking it in the list)
+                var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(step.substring(5).trim()));
+                PlacementManager.INSTANCE.selected().ifPresent(p -> p.toggleHidden(item));
+                PlacementManager.INSTANCE.changed();
+            } else if (step.equals("ignoreair")) {
+                PlacementManager.INSTANCE.selected().ifPresent(p -> p.setIgnoreAir(!p.ignoreAir()));
+                PlacementManager.INSTANCE.changed();
             } else if (step.equals("marks")) {
                 LOGGER.info("dev marks: {}", com.sputnikboi.slopmatica.build.RemovalMarks.INSTANCE.count());
             } else if (step.equals("selinfo")) {

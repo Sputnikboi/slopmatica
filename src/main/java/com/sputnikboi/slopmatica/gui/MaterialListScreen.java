@@ -2,6 +2,7 @@ package com.sputnikboi.slopmatica.gui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.sputnikboi.slopmatica.placement.Placement;
+import com.sputnikboi.slopmatica.placement.PlacementManager;
 import com.sputnikboi.slopmatica.placement.PlacementStore;
 import com.sputnikboi.slopmatica.verify.MaterialList;
 import java.util.Locale;
@@ -133,9 +134,15 @@ public class MaterialListScreen extends Screen {
             this.stack = entry.icon();
         }
 
-        /** Right click leaves the material out (as on the side panels: same list, saved with the build), or brings it back. */
+        /** Shift-click or middle click hides the material. Right click leaves the material out (as on the side panels: same list, saved with the build), or brings it back. */
         @Override
         public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+            if (event.button() == InputConstants.MOUSE_BUTTON_MIDDLE || (event.button() == InputConstants.MOUSE_BUTTON_LEFT && event.hasShiftDown())) {
+                placement.toggleHidden(entry.item());
+                PlacementManager.INSTANCE.changed();
+                PlacementStore.INSTANCE.markDirty();
+                return true;
+            }
             if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
                 placement.setIgnoredMaterials(Placement.toggled(placement.ignoredMaterials(), entry.item()));
                 PlacementStore.INSTANCE.markDirty();
@@ -152,7 +159,7 @@ public class MaterialListScreen extends Screen {
             if (placement.ignoredMaterials().contains(entry.item())) {
                 String name = font.plainSubstrByWidth(stack.getHoverName().getString(), getContentRight() - x - 40);
                 graphics.text(font, name, x + 24, y - 4, IGNORED_COLOR);
-                String label = Component.translatable("slopmatica.materials.ignored").getString();
+                String label = Component.translatable(placement.hiddenMaterials().contains(entry.item()) ? "slopmatica.materials.hidden" : "slopmatica.materials.ignored").getString();
                 graphics.text(font, label, getContentRight() - 4 - font.width(label), y - 4, IGNORED_COLOR);
                 return;
             }

@@ -177,6 +177,7 @@ public final class MaterialPanels {
             MaterialList.Entry e = r.rows().get(r.first() + i);
             int ry = y + TITLE + 1 + i * ROW;
             boolean ignored = p.ignoredMaterials().contains(e.item());
+            boolean hidden = p.hiddenMaterials().contains(e.item());
             boolean selected = p.selectedMaterials().contains(e.item());
             boolean hovered = interactive && mouseX >= x && mouseX < x + W && mouseY >= ry && mouseY < ry + ROW;
             if (selected) {
@@ -186,7 +187,7 @@ public final class MaterialPanels {
             }
             ItemStack stack = e.icon();
             g.item(stack, x + 2, ry + 1);
-            String count = ignored ? "-" : e.missing() == 0 ? "✔" : String.valueOf(e.missing());
+            String count = hidden ? "hidden" : ignored ? "-" : e.missing() == 0 ? "✔" : String.valueOf(e.missing());
             int countColor = ignored ? 0xFF606060 : e.missing() == 0 ? 0xFF60E060 : e.have() >= e.missing() ? 0xFFFFFFFF : 0xFFFF8080;
             int countW = font.width(count);
             Component name = stack.getHoverName();
@@ -197,7 +198,8 @@ public final class MaterialPanels {
                     name,
                     Component.translatable("slopmatica.panel.counts", e.missing(), e.total(), e.have()).withStyle(ChatFormatting.GRAY),
                     Component.translatable(selected ? "slopmatica.panel.selected" : "slopmatica.panel.select_hint").withStyle(ChatFormatting.DARK_GRAY),
-                    Component.translatable(ignored ? "slopmatica.panel.ignored" : "slopmatica.panel.ignore_hint").withStyle(ChatFormatting.DARK_GRAY)
+                    Component.translatable(ignored ? "slopmatica.panel.ignored" : "slopmatica.panel.ignore_hint").withStyle(ChatFormatting.DARK_GRAY),
+                    Component.translatable(hidden ? "slopmatica.panel.hidden" : "slopmatica.panel.hide_hint").withStyle(ChatFormatting.DARK_GRAY)
                 ), java.util.Optional.empty(), mouseX, mouseY);
             }
         }
@@ -253,7 +255,11 @@ public final class MaterialPanels {
             int visible = Math.min(MAX_ROWS, r.rows().size());
             if (row >= 0 && row < visible) {
                 Item item = r.rows().get(r.first() + row).item();
-                if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
+                if (button == InputConstants.MOUSE_BUTTON_MIDDLE || (button == InputConstants.MOUSE_BUTTON_LEFT && mc.hasShiftDown())) {
+                    p.toggleHidden(item);
+                    PlacementManager.INSTANCE.changed();
+                    PlacementStore.INSTANCE.markDirty();
+                } else if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
                     p.setIgnoredMaterials(Placement.toggled(p.ignoredMaterials(), item));
                     PlacementStore.INSTANCE.markDirty();
                 } else {

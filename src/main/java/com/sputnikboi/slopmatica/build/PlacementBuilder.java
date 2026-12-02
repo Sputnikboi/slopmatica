@@ -88,7 +88,11 @@ public final class PlacementBuilder {
             feedback.accept(Component.literal("Pasting on a server needs operator rights (it uses /setblock)").withColor(SlopmaticaActions.ERROR));
             return false;
         }
-        job = new Job(placement.name(), placement.transform(), placement.dimension(), SlopmaticaConfig.get().pasteReplace, SlopmaticaConfig.get().includeNbt, server);
+        Replace replace = SlopmaticaConfig.get().pasteReplace;
+        if (placement.ignoreAir() && replace == Replace.ALL) {
+            replace = Replace.WITH_NON_AIR; // This build's air has no opinion: never clear with it.
+        }
+        job = new Job(placement.name(), placement.transform(), placement.dimension(), replace, SlopmaticaConfig.get().includeNbt, server);
         feedback.accept(SlopmaticaActions.prefix().append(String.format(Locale.ROOT, "Pasting %s (%,d positions)...", placement.name(), job.total)));
         return true;
     }
