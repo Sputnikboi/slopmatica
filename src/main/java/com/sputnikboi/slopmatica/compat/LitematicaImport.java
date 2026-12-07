@@ -137,7 +137,7 @@ public final class LitematicaImport {
                         }
                     }
                 });
-            } catch (IOException ignored) {
+            } catch (IOException | RuntimeException ignored) {
                 // Not a folder we can read: nothing to offer.
             }
         }

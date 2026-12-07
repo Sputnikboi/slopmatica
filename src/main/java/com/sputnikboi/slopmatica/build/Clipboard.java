@@ -274,12 +274,8 @@ public final class Clipboard {
     }
 
     private static @Nullable Path newestCopy() {
-        try (Stream<Path> files = Files.list(copiesDir())) {
-            return files.filter(SchematicFormats::isSchematic)
-                .max(Comparator.comparingLong(p -> p.toFile().lastModified())).orElse(null);
-        } catch (IOException e) {
-            return null;
-        }
+        return com.sputnikboi.slopmatica.schematic.FolderScan.list(copiesDir(), SchematicFormats::isSchematic).paths().stream()
+            .max(Comparator.comparingLong(p -> p.toFile().lastModified())).orElse(null);
     }
 
     /** A file name from what the player typed: no path separators or characters Windows refuses. */

@@ -229,13 +229,9 @@ public final class SlopmaticaCommands {
 
     private static List<String> listSchematicFiles() {
         Path dir = SlopmaticaActions.schematicsDir();
-        try (Stream<Path> files = Files.walk(dir, 4)) {
-            return files.filter(SchematicFormats::isSchematic)
-                .map(p -> dir.relativize(p).toString().replace('\\', '/'))
-                .sorted()
-                .toList();
-        } catch (IOException e) {
-            return List.of();
-        }
+        return com.sputnikboi.slopmatica.schematic.FolderScan.walk(dir, 4, SchematicFormats::isSchematic).paths().stream()
+            .map(p -> dir.relativize(p).toString().replace('\\', '/'))
+            .sorted()
+            .toList();
     }
 }

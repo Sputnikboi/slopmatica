@@ -2,6 +2,7 @@ package com.sputnikboi.slopmatica.gui;
 
 import com.mojang.blaze3d.Blaze3D;
 import com.sputnikboi.slopmatica.SlopmaticaActions;
+import com.sputnikboi.slopmatica.schematic.FolderScan;
 import com.sputnikboi.slopmatica.schematic.SchematicFormats;
 import com.sputnikboi.slopmatica.schematic.SchematicMeta;
 import net.minecraft.nbt.ListTag;
@@ -286,6 +287,7 @@ public class SchematicBrowserScreen extends Screen {
 
     private void refresh() {
         List<FileEntry> entries = new ArrayList<>();
+        String problem = null;
         if (filter.isEmpty()) {
             if (!current.equals(root)) {
                 entries.add(new FileEntry(current.getParent(), Kind.PARENT));
@@ -295,22 +297,20 @@ public class SchematicBrowserScreen extends Screen {
             } catch (IOException ignored) {
                 // Listing below reports it as empty.
             }
-            try (Stream<Path> children = Files.list(current)) {
-                children.filter(p -> !hidden(root, p) && !p.equals(cloudDir) && (Files.isDirectory(p) || isSchematic(p)))
-                    .sorted(Comparator.comparing((Path p) -> !Files.isDirectory(p)).thenComparing(p -> p.getFileName().toString().toLowerCase(Locale.ROOT)))
-                    .forEach(p -> entries.add(new FileEntry(p, Files.isDirectory(p) ? Kind.DIR : Kind.FILE)));
-            } catch (IOException e) {
-                // Unreadable folder: show it empty.
-            }
+            // One unreadable entry (antivirus, a cloud-sync placeholder, a broken link) mustn't empty the list.
+            FolderScan.Result found = FolderScan.list(current, p -> !hidden(root, p) && !p.equals(cloudDir) && (Files.isDirectory(p) || isSchematic(p)));
+            problem = found.problem();
+            found.paths().stream()
+                .sorted(Comparator.comparing((Path p) -> !Files.isDirectory(p)).thenComparing(p -> p.getFileName().toString().toLowerCase(Locale.ROOT)))
+                .forEach(p -> entries.add(new FileEntry(p, Files.isDirectory(p) ? Kind.DIR : Kind.FILE)));
         } else {
             String needle = filter.toLowerCase(Locale.ROOT);
-            try (Stream<Path> files = Files.walk(root, 8)) {
-                files.filter(p -> isSchematic(p) && !hidden(root, p) && (cloudTab || !p.startsWith(cloudDir)) && root.relativize(p).toString().toLowerCase(Locale.ROOT).contains(needle))
-                    .sorted(Comparator.comparing(p -> root.relativize(p).toString().toLowerCase(Locale.ROOT)))
-                    .forEach(p -> entries.add(new FileEntry(p, Kind.FILE)));
-            } catch (IOException e) {
-                // Partial results are fine.
-            }
+            FolderScan.Result found = FolderScan.walk(root, 8, p -> isSchematic(p) && !hidden(root, p) && (cloudTab || !p.startsWith(cloudDir))
+                && root.relativize(p).toString().toLowerCase(Locale.ROOT).contains(needle));
+            problem = found.problem();
+            found.paths().stream()
+                .sorted(Comparator.comparing(p -> root.relativize(p).toString().toLowerCase(Locale.ROOT)))
+                .forEach(p -> entries.add(new FileEntry(p, Kind.FILE)));
         }
         list.replaceEntries(entries);
         list.setScrollAmount(0);
@@ -328,7 +328,15 @@ public class SchematicBrowserScreen extends Screen {
         if (cloudTab && !Online.loggedIn()) {
             label = "Not logged in to the cloud: menu → Cloud";
         }
-        setLabel(pathLabel, Component.literal(label).withColor(DETAIL_COLOR));
+        if (problem != null) {
+            setLabel(pathLabel, Component.literal("Some folders can't be read (hover for why)").withColor(0xFFFF7070));
+            pathLabel.setTooltip(Tooltip.create(Component.literal("Can't read " + problem
+                + "\n\nSomething is blocking Minecraft from this folder: antivirus or Windows' Controlled Folder Access, a cloud-sync"
+                + " folder (OneDrive) that hasn't downloaded the files, or folder permissions. The details are in the game log (latest.log).")));
+        } else {
+            setLabel(pathLabel, Component.literal(label).withColor(DETAIL_COLOR));
+            pathLabel.setTooltip(null);
+        }
         onSelectionChanged(null);
     }
 

@@ -34,12 +34,18 @@ public final class SlopmaticaActions {
     }
 
     /** {@code <gamedir>/schematics}, the same folder Litematica uses, so existing files just appear. */
+    private static boolean warnedDir;
+
     public static Path schematicsDir() {
         Path dir = Minecraft.getInstance().gameDirectory.toPath().resolve("schematics");
         try {
             Files.createDirectories(dir);
-        } catch (IOException ignored) {
-            // Listing will simply come back empty.
+        } catch (IOException | RuntimeException e) {
+            // The browser shows why it can't read it; the log says why it couldn't be made.
+            if (!warnedDir) {
+                warnedDir = true;
+                org.slf4j.LoggerFactory.getLogger("Slopmatica").warn("Can't create the schematics folder {}: {}", dir.toAbsolutePath(), e.toString());
+            }
         }
         return dir;
     }

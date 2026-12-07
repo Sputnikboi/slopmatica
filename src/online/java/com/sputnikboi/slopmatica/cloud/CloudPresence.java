@@ -47,8 +47,10 @@ public final class CloudPresence {
                 Path root = SlopmaticaActions.schematicsDir().toAbsolutePath().normalize();
                 Path cloudDir = CloudSync.cloudDir().toAbsolutePath().normalize();
                 Set<String> inCloud = ConcurrentHashMap.newKeySet(), onDisk = ConcurrentHashMap.newKeySet();
-                try (Stream<Path> files = Files.walk(root, 9)) {
-                    files.filter(SchematicFormats::isSchematic).forEach(p -> {
+                // Unreadable folders are skipped: this runs on a worker thread, where an exception
+                // crashed the whole game (an unreadable folder anywhere under schematics/).
+                {
+                    com.sputnikboi.slopmatica.schematic.FolderScan.walk(root, 9, SchematicFormats::isSchematic).paths().forEach(p -> {
                         Path abs = p.toAbsolutePath().normalize();
                         String rel = root.relativize(abs).toString();
                         if (rel.startsWith(".") || rel.contains("/.") || rel.contains("\\.")) {
@@ -59,11 +61,12 @@ public final class CloudPresence {
                             (abs.startsWith(cloudDir) ? inCloud : onDisk).add(sha);
                         }
                     });
-                } catch (IOException ignored) {
-                    // Partial knowledge just means fewer badges.
                 }
                 cloud = inCloud;
                 local = onDisk;
+            } catch (RuntimeException e) {
+                // Partial knowledge just means fewer badges; never take the game down for it.
+                org.slf4j.LoggerFactory.getLogger("Slopmatica").warn("Cloud badge scan failed: {}", e.toString());
             } finally {
                 scanning.set(false);
             }

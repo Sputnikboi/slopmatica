@@ -494,6 +494,9 @@ public final class CloudSync {
                 hashes.put(rel, new SyncState.Hash(size, mtime, sha));
                 out.put(rel, sha);
             }
+        } catch (java.io.UncheckedIOException e) {
+            // An unreadable folder: fail this sync rather than take its files for deleted.
+            throw e.getCause();
         }
         state.hashes = hashes;
         return out;
