@@ -147,7 +147,7 @@ public record QuickAction(String id, Supplier<Component> label, Supplier<ItemSta
 
     private static void add(String id, net.minecraft.world.item.Item icon, Consumer<Minecraft> run, boolean standard,
                             @Nullable Predicate<Minecraft> available, @Nullable Supplier<Boolean> state) {
-        BUILT_IN.put(id, new QuickAction(id, () -> Component.translatable("slopmatica.quick." + id), () -> new ItemStack(icon), run, standard, available, state));
+        BUILT_IN.put(id, new QuickAction(id, () -> Component.translatable("slopmatica.quick." + id), () -> com.sputnikboi.slopmatica.gui.Icons.of(icon), run, standard, available, state));
     }
 
     /** Every action there is: the built-in ones and the player's setting toggles. */

@@ -58,8 +58,9 @@ public class SchematicBrowserScreen extends Screen {
     private static final int ROW_HEIGHT = 52;
     private static final int ICON = 48;
     private static final int MAX_PREVIEW = 192;
-    private static final ItemStack FOLDER_ICON = new ItemStack(Items.CHEST);
-    private static final ItemStack PARENT_ICON = new ItemStack(Items.ARROW);
+    // Item stacks can't be made before a world has loaded (26.3 binds item components then), and this
+    // screen opens from the title screen too: a static ItemStack here broke the class for the whole session.
+    private static @Nullable ItemStack folderIcon, parentIcon;
     private static final int DETAIL_COLOR = 0xFF909090;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
     /** File info is read off-thread once per file and kept for the session. */
@@ -361,6 +362,28 @@ public class SchematicBrowserScreen extends Screen {
         return false;
     }
 
+    private static ItemStack folderIcon() {
+        if (folderIcon == null) {
+            ItemStack made = Icons.of(Items.CHEST);
+            if (made.isEmpty()) {
+                return made; // Not yet: try again once a world has loaded.
+            }
+            folderIcon = made;
+        }
+        return folderIcon;
+    }
+
+    private static ItemStack parentIcon() {
+        if (parentIcon == null) {
+            ItemStack made = Icons.of(Items.ARROW);
+            if (made.isEmpty()) {
+                return made; // Not yet: try again once a world has loaded.
+            }
+            parentIcon = made;
+        }
+        return parentIcon;
+    }
+
     private static boolean isSchematic(Path p) {
         return SchematicFormats.isSchematic(p);
     }
@@ -551,7 +574,7 @@ public class SchematicBrowserScreen extends Screen {
                 graphics.pose().pushMatrix();
                 graphics.pose().translate(getContentX() + 1 + ICON / 2.0F - 16, getContentYMiddle() - 16);
                 graphics.pose().scale(2.0F, 2.0F);
-                graphics.item(kind == Kind.PARENT ? PARENT_ICON : FOLDER_ICON, 0, 0);
+                graphics.item(kind == Kind.PARENT ? parentIcon() : folderIcon(), 0, 0);
                 graphics.pose().popMatrix();
             } else {
                 Identifier icon = SchematicThumbnails.INSTANCE.get(path);

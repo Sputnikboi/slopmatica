@@ -207,6 +207,15 @@ public final class DevHarness {
             } else if (step.startsWith("scroll ") && mc.gui.screen() != null) {
                 Screen screen = mc.gui.screen();
                 screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, 0, Double.parseDouble(step.substring(7).trim()));
+            } else if (step.startsWith("realkey ")) {
+                // realkey <key code>: press and release through the game's own keyboard handler (other mods' hooks run)
+                String k = step.substring(8).trim();
+                int code = k.matches("-?\\d+") ? Integer.parseInt(k) : InputConstants.getKey("key.keyboard." + k).getValue();
+                var event = new KeyEvent(code, 0, 0);
+                long window = mc.getWindow().handle();
+                mc.keyboardHandler.keyPress(window, 1, event);
+                mc.keyboardHandler.keyPress(window, 0, event);
+                LOGGER.info("dev realkey {} -> screen {}", code, mc.gui.screen() == null ? null : mc.gui.screen().getClass().getName());
             } else if (step.startsWith("press ")) {
                 KeyMapping mapping = KeyMapping.get(step.substring(6).trim());
                 KeyMapping.click(InputConstants.getKey(mapping.saveString()));

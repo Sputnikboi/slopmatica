@@ -215,7 +215,7 @@ public record SettingToggle(String setting, List<String> values) {
     public QuickAction action() {
         Field f = field(setting);
         boolean bool = f != null && f.getType() == boolean.class;
-        return new QuickAction(id(), this::label, () -> new ItemStack(Items.LEVER), mc -> apply(), false, null,
+        return new QuickAction(id(), this::label, () -> com.sputnikboi.slopmatica.gui.Icons.of(Items.LEVER), mc -> apply(), false, null,
             bool ? () -> Boolean.parseBoolean(current()) : null);
     }
 }
