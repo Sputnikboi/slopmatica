@@ -125,6 +125,10 @@ public final class SlopmaticaConfig {
     public boolean includeNbt = true;
     /** Copying saves the selection's air as structure void ("leave whatever is there") instead of "must be empty". */
     public boolean saveAirAsVoid = false;
+    /** Fruitbowl members: download new Fruitbowl resource pack versions by themselves and switch to them. */
+    public boolean fruitbowlPackAutoUpdate = false;
+    /** Where the Fruitbowl pack is published (its site's /api/pack/info). */
+    public String fruitbowlPackSite = "https://fruitbowl.gay";
     /** The file format copies are saved in. */
     public SchematicFormats copyFormat = SchematicFormats.SLOPMATIC;
     public CornerMode cornerMode = CornerMode.DYNAMIC;

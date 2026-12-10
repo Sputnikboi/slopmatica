@@ -35,6 +35,7 @@ public final class Online {
     public static void register() {
         ClientTickEvents.END_CLIENT_TICK.register(mc -> CloudSync.INSTANCE.tick());
         ClientTickEvents.END_CLIENT_TICK.register(mc -> SettingsProfiles.INSTANCE.tick());
+        ClientTickEvents.END_CLIENT_TICK.register(com.sputnikboi.slopmatica.cloud.FruitbowlPack.INSTANCE::tick);
         Telemetry telemetry = Telemetry.INSTANCE;
         PlacementManager.INSTANCE.addListener(telemetry::placementsChanged);
         ClientTickEvents.END_CLIENT_TICK.register(mc -> telemetry.tick());
@@ -133,6 +134,15 @@ public final class Online {
 
     // ---- screens ----------------------------------------------------------------------
 
+    /** The Fruitbowl resource pack is offered: a cloud account not known to be outside Fruitbowl. */
+    public static boolean fruitbowlPackOffered() {
+        return com.sputnikboi.slopmatica.cloud.FruitbowlPack.INSTANCE.offered();
+    }
+
+    public static @Nullable Screen fruitbowlPack(@Nullable Screen parent) {
+        return new com.sputnikboi.slopmatica.gui.FruitbowlPackScreen(parent);
+    }
+
     public static @Nullable Screen cloudScreen(@Nullable Screen parent) {
         return new CloudScreen(parent);
     }
@@ -188,6 +198,19 @@ public final class Online {
         switch (what) {
             case "login" -> CloudSync.INSTANCE.login();
             case "sync" -> CloudSync.INSTANCE.syncNow();
+            case "fbpack" -> com.sputnikboi.slopmatica.cloud.FruitbowlPack.INSTANCE.devMember();
+            case "fbpack-get" -> {
+                var info = com.sputnikboi.slopmatica.cloud.FruitbowlPack.INSTANCE.latest();
+                if (info != null) {
+                    com.sputnikboi.slopmatica.cloud.FruitbowlPack.INSTANCE.download(info, true);
+                }
+            }
+            case "fbpack-state" -> {
+                var p = com.sputnikboi.slopmatica.cloud.FruitbowlPack.INSTANCE;
+                return "fbpack access=" + p.access() + " latest=" + (p.latest() == null ? null : p.latest().version()) + " installed="
+                    + com.sputnikboi.slopmatica.cloud.FruitbowlPack.installed() + " enabled=" + com.sputnikboi.slopmatica.cloud.FruitbowlPack.enabled()
+                    + " waiting=" + p.waiting() + " error=" + p.error() + " packs=" + net.minecraft.client.Minecraft.getInstance().options.resourcePacks;
+            }
             case "upload" -> {
                 if (file != null) {
                     CloudSync.INSTANCE.upload(file);

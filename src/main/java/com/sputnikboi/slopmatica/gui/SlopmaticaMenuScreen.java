@@ -110,6 +110,10 @@ public class SlopmaticaMenuScreen extends Screen {
                 .width((BUTTON_WIDTH - 4) / 2).build());
             cloudRow.addChild(Button.builder(Component.translatable("slopmatica.menu.board"), b -> minecraft.gui.setScreen(Online.boardBrowser(this)))
                 .width((BUTTON_WIDTH - 4) / 2).tooltip(Tooltip.create(Component.translatable("slopmatica.menu.board.tooltip"))).build());
+            if (Online.fruitbowlPackOffered()) {
+                column.addChild(Button.builder(Component.translatable("slopmatica.menu.fruitbowl_pack"), b -> minecraft.gui.setScreen(Online.fruitbowlPack(this)))
+                    .width(BUTTON_WIDTH).tooltip(Tooltip.create(Component.translatable("slopmatica.menu.fruitbowl_pack.tooltip"))).build());
+            }
         }
         LinearLayout optionsRow = column.addChild(LinearLayout.horizontal().spacing(4));
         optionsRow.addChild(Button.builder(Component.translatable("slopmatica.menu.options"), b -> minecraft.gui.setScreen(new SlopmaticaOptionsScreen(this)))

@@ -55,6 +55,9 @@ public final class SlopmaticaKeys {
     private static final KeyMapping TOGGLE_REPLACE_BLOCK = register(MAIN, "toggle_replace_block");
     private static final KeyMapping SPAWN_CHECK = register(MAIN, "spawn_check");
     private static final KeyMapping PLAN_INVENTORY = register(MAIN, "plan_inventory");
+    /** Middle click in a container screen (where vanilla's middle click does nothing outside creative). */
+    public static final KeyMapping SORT_CONTAINER = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.slopmatica.sort_container",
+        InputConstants.Type.MOUSE, InputConstants.MOUSE_BUTTON_MIDDLE, MAIN, order++));
 
     private static final KeyMapping MOVE_HERE = register(PLACEMENT, "move_here");
     private static final KeyMapping NUDGE_FORWARD = register(PLACEMENT, "nudge_forward");

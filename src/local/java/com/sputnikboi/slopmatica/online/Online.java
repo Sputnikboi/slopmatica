@@ -85,6 +85,14 @@ public final class Online {
         return "local";
     }
 
+    public static boolean fruitbowlPackOffered() {
+        return false;
+    }
+
+    public static @Nullable Screen fruitbowlPack(@Nullable Screen parent) {
+        return null;
+    }
+
     public static @Nullable Screen cloudScreen(@Nullable Screen parent) {
         return null;
     }

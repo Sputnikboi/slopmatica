@@ -109,6 +109,7 @@ public final class DevHarness {
                     case "plan" -> new com.sputnikboi.slopmatica.gui.InventoryPlanScreen(null);
                     case "split" -> new com.sputnikboi.slopmatica.gui.SplitScreen(null, PlacementManager.INSTANCE.selected().orElseThrow());
                     case "profiles" -> com.sputnikboi.slopmatica.online.Online.profiles(null);
+                    case "fruitbowl" -> com.sputnikboi.slopmatica.online.Online.fruitbowlPack(null);
                     case "board" -> com.sputnikboi.slopmatica.online.Online.boardBrowser(null);
                     case "report" -> com.sputnikboi.slopmatica.online.Online.bugReport(null);
                     case "inventory" -> new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player);
@@ -259,6 +260,12 @@ public final class DevHarness {
                 } catch (ReflectiveOperationException | IllegalArgumentException e) {
                     LOGGER.warn("Can't set option {}", parts[1], e);
                 }
+            } else if (step.startsWith("useblock ") && mc.level != null && mc.gameMode != null && mc.player != null) {
+                // useblock <x> <y> <z>: right click the block's top with an empty hand (opens a chest)
+                String[] parts = step.split(" ");
+                BlockPos pos = new BlockPos(Integer.parseInt(parts[1]), Integer.parseInt(parts[2]), Integer.parseInt(parts[3]));
+                mc.gameMode.useItemOn(mc.player, net.minecraft.world.InteractionHand.MAIN_HAND,
+                    new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos).add(0, 0.5, 0), net.minecraft.core.Direction.UP, pos, false));
             } else if (step.startsWith("use ") && mc.level != null) {
                 // use <x> <y> <z> [shift]: the selection tool on that block, as a click would.
                 String[] parts = step.split(" ");
@@ -295,6 +302,18 @@ public final class DevHarness {
             } else if (step.equals("ignoreair")) {
                 PlacementManager.INSTANCE.selected().ifPresent(p -> p.setIgnoreAir(!p.ignoreAir()));
                 PlacementManager.INSTANCE.changed();
+            } else if (step.startsWith("sort ") && mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> cs) {
+                // sort container|inventory: what the sort key does over that part of the screen
+                LOGGER.info("dev sort: {}", com.sputnikboi.slopmatica.inventory.ContainerSort.sortPart(mc, cs, step.endsWith("inventory"), null));
+            } else if (step.startsWith("slots") && mc.player != null) {
+                StringBuilder b = new StringBuilder();
+                for (var slot : mc.player.containerMenu.slots) {
+                    b.append(slot.index).append('=').append(slot.getItem().isEmpty() ? "-" : slot.getItem().getCount() + "x" + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(slot.getItem().getItem()).getPath()).append(' ');
+                }
+                LOGGER.info("dev slots: {}", b);
+            } else if (step.equals("disconnect") && mc.level != null) {
+                mc.disconnectWithProgressScreen();
+                mc.gui.setScreen(new net.minecraft.client.gui.screens.TitleScreen());
             } else if (step.equals("marks")) {
                 LOGGER.info("dev marks: {}", com.sputnikboi.slopmatica.build.RemovalMarks.INSTANCE.count());
             } else if (step.equals("selinfo")) {
