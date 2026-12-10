@@ -64,6 +64,12 @@ public final class StorageScan {
 
     private static final String ENDER = "ender";
     private Map<String, Box> boxes = new LinkedHashMap<>();
+    /** Item ids the player took out of the scan: left out of the totals and the plan. */
+    private java.util.Set<String> removed = new java.util.LinkedHashSet<>();
+
+    /** The saved file: the boxes, and the removed items. */
+    private record Saved(Map<String, Box> boxes, List<String> removed) {
+    }
     private @Nullable Path loadedFile;
     private @Nullable String openKey;
     private @Nullable Box openBox;
@@ -120,6 +126,7 @@ public final class StorageScan {
     public void clear(Minecraft mc) {
         load(mc);
         boxes.clear();
+        removed.clear();
         changed();
     }
 
@@ -127,6 +134,18 @@ public final class StorageScan {
     public void changed() {
         version++;
         save();
+    }
+
+    public boolean isRemoved(String id) {
+        return removed.contains(id);
+    }
+
+    /** Takes an item out of the scan (or puts it back). */
+    public void toggleRemoved(String id) {
+        if (!removed.remove(id)) {
+            removed.add(id);
+        }
+        changed();
     }
 
     public boolean isStorage(@Nullable String key) {
@@ -156,7 +175,7 @@ public final class StorageScan {
             return plan;
         }
         List<Box> all = boxes(mc);
-        List<StorageGroups.Group> groups = StorageGroups.groups(mc, StorageGroups.totals(all));
+        List<StorageGroups.Group> groups = StorageGroups.groups(mc, StorageGroups.totals(all).stream().filter(t -> !removed.contains(t.id())).toList());
         List<Box> bins = all.stream().filter(b -> b.storage() > 0 && b.pos() != null && b.slots() > 0)
             .sorted(java.util.Comparator.comparingLong(Box::storage)).toList();
         StoragePlan.Result result = StoragePlan.assign(groups.stream().map(StorageGroups.Group::stacks).toList(),
@@ -356,13 +375,26 @@ public final class StorageScan {
         }
         loadedFile = file;
         boxes = new LinkedHashMap<>();
+        removed = new java.util.LinkedHashSet<>();
+        version++;
         if (file == null || !Files.isRegularFile(file)) {
             return;
         }
         try {
-            Map<String, Box> read = GSON.fromJson(Files.readString(file), new TypeToken<LinkedHashMap<String, Box>>() { }.getType());
-            if (read != null) {
-                boxes = read;
+            com.google.gson.JsonObject json = com.google.gson.JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+            if (json.has("boxes")) {
+                Saved saved = GSON.fromJson(json, Saved.class);
+                if (saved.boxes() != null) {
+                    boxes = new LinkedHashMap<>(saved.boxes());
+                }
+                if (saved.removed() != null) {
+                    removed.addAll(saved.removed());
+                }
+            } else { // 0.51-0.53: just the boxes.
+                Map<String, Box> read = GSON.fromJson(json, new TypeToken<LinkedHashMap<String, Box>>() { }.getType());
+                if (read != null) {
+                    boxes = read;
+                }
             }
         } catch (Exception e) {
             LOGGER.warn("Couldn't read the storage scan {}", file, e);
@@ -377,7 +409,7 @@ public final class StorageScan {
         try {
             Files.createDirectories(file.getParent());
             Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(tmp, GSON.toJson(boxes));
+            Files.writeString(tmp, GSON.toJson(new Saved(boxes, List.copyOf(removed))));
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (Exception e) {
             LOGGER.warn("Couldn't save the storage scan {}", file, e);

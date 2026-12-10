@@ -34,6 +34,7 @@ import org.jspecify.annotations.Nullable;
 public class StorageScanScreen extends Screen {
     private static final int DETAIL_COLOR = 0xFF909090;
     private static final int GROUP_COLOR = 0xFFFFD060;
+    private static final int REMOVED_COLOR = 0xFF707070;
     private static final int CHEST_SLOTS = 27;
 
     private final @Nullable Screen parent;
@@ -41,6 +42,7 @@ public class StorageScanScreen extends Screen {
     private Rows list;
     private StringWidget summary;
     private StringWidget planLine;
+    private boolean keepScroll;
 
     public StorageScanScreen(@Nullable Screen parent) {
         super(Component.translatable("slopmatica.storage.title"));
@@ -96,7 +98,7 @@ public class StorageScanScreen extends Screen {
                 StorageScan.INSTANCE.clear(minecraft);
             }
             minecraft.gui.setScreen(this);
-        }, Component.translatable("slopmatica.storage.clear.confirm"), Component.translatable("slopmatica.storage.clear.detail")))).width(100).build());
+        }, Component.translatable("slopmatica.storage.clear.confirm"), Component.translatable("slopmatica.storage.clear.detail")))).width(130).build());
         footer.addChild(Button.builder(CommonComponents.GUI_DONE, b -> onClose()).width(100).build());
 
         header.visitWidgets(this::addRenderableWidget);
@@ -108,7 +110,9 @@ public class StorageScanScreen extends Screen {
 
     private void refresh() {
         List<Box> boxes = StorageScan.INSTANCE.boxes(minecraft);
-        List<Total> totals = StorageGroups.totals(boxes);
+        List<Total> all = StorageGroups.totals(boxes);
+        List<Total> totals = all.stream().filter(t -> !StorageScan.INSTANCE.isRemoved(t.id())).toList();
+        List<Total> removed = all.stream().filter(t -> StorageScan.INSTANCE.isRemoved(t.id())).toList();
         int slots = boxes.stream().mapToInt(Box::slots).sum();
         int used = boxes.stream().mapToInt(b -> b.items().values().stream().mapToInt(Integer::intValue).sum() > 0 ? 1 : 0).sum();
         int stacks = totals.stream().mapToInt(Total::stacks).sum();
@@ -142,8 +146,14 @@ public class StorageScanScreen extends Screen {
             rows.add(new HeaderRow(g, plan.bins().isEmpty() ? null : placed.getOrDefault(i, List.of())));
             g.items().forEach(t -> rows.add(new ItemRow(t)));
         }
+        if (!removed.isEmpty()) {
+            rows.add(new RemovedHeader(removed.size()));
+            removed.forEach(t -> rows.add(new ItemRow(t)));
+        }
+        double scroll = list.scrollAmount();
         list.replaceEntries(rows);
-        list.setScrollAmount(0);
+        list.setScrollAmount(keepScroll ? scroll : 0);
+        keepScroll = false;
         layout.arrangeElements();
     }
 
@@ -218,13 +228,33 @@ public class StorageScanScreen extends Screen {
         }
     }
 
+    private class RemovedHeader extends Row {
+        private final String text;
+
+        RemovedHeader(int n) {
+            this.text = Component.translatable("slopmatica.storage.removed", n).getString();
+        }
+
+        @Override
+        public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float a) {
+            graphics.text(font, text, getContentX() + 2, getContentYMiddle() - 4, REMOVED_COLOR);
+        }
+
+        @Override
+        public Component getNarration() {
+            return Component.literal(text);
+        }
+    }
+
     private class ItemRow extends Row {
         private final Total total;
         private final ItemStack stack;
         private final String detail;
+        private final boolean removed;
 
         ItemRow(Total total) {
             this.total = total;
+            this.removed = StorageScan.INSTANCE.isRemoved(total.id());
             this.stack = new ItemStack(total.item());
             this.detail = amount(total.count()) + "   " + Component.translatable("slopmatica.storage.in_boxes", total.boxes().size()).getString();
         }
@@ -234,11 +264,18 @@ public class StorageScanScreen extends Screen {
             int x = getContentX() + 12;
             int y = getContentYMiddle();
             graphics.item(stack, x, y - 8);
-            int right = getContentRight() - 4;
+            int right = getContentRight() - 18; // Room for the remove / put back button.
             graphics.text(font, detail, right - font.width(detail), y - 4, DETAIL_COLOR);
             int nameWidth = right - font.width(detail) - 12 - (x + 22);
-            graphics.text(font, font.plainSubstrByWidth(stack.getHoverName().getString(), Math.max(nameWidth, 20)), x + 22, y - 4, -1);
-            if (hovered) {
+            graphics.text(font, font.plainSubstrByWidth(stack.getHoverName().getString(), Math.max(nameWidth, 20)), x + 22, y - 4, removed ? REMOVED_COLOR : -1);
+            boolean onButton = hovered && mouseX >= getContentRight() - 14;
+            if (hovered || removed) {
+                String mark = removed ? "↺" : "✖";
+                graphics.text(font, mark, getContentRight() - 10, y - 4, onButton ? (removed ? 0xFF60D070 : 0xFFFF6060) : REMOVED_COLOR);
+            }
+            if (onButton) {
+                graphics.setTooltipForNextFrame(Component.translatable(removed ? "slopmatica.storage.restore" : "slopmatica.storage.remove"), mouseX, mouseY);
+            } else if (hovered) {
                 List<Component> lines = new ArrayList<>();
                 lines.add(stack.getHoverName());
                 int shown = 0;
@@ -252,6 +289,19 @@ public class StorageScanScreen extends Screen {
                 }
                 graphics.setTooltipForNextFrame(font, lines, Optional.empty(), mouseX, mouseY);
             }
+        }
+
+        /** ✖ (or right click) takes the item out of the scan; ↺ (or right click) puts it back. */
+        @Override
+        public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+            if (event.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT
+                || event.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT && event.x() >= getContentRight() - 14) {
+                StorageScan.INSTANCE.toggleRemoved(total.id());
+                keepScroll = true;
+                refresh();
+                return true;
+            }
+            return super.mouseClicked(event, doubleClick);
         }
 
         @Override
