@@ -131,6 +131,8 @@ public final class SlopmaticaConfig {
     public SortOrder sortOrder = SortOrder.ITEM;
     /** Record what's in each container the player opens (storage scan). */
     public boolean storageScan = false;
+    /** Whether the storage scan counts the ender chest (off: it's usually kept apart from main storage). */
+    public boolean storageScanEnderChest = false;
     /** How the storage scan screen groups items. */
     public StorageGrouping storageGrouping = StorageGrouping.USE;
     /** Where the Fruitbowl pack is published (its site's /api/pack/info). */

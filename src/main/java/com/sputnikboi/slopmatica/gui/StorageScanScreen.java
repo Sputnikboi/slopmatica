@@ -62,11 +62,18 @@ public class StorageScanScreen extends Screen {
         LinearLayout controls = header.addChild(LinearLayout.horizontal().spacing(8));
         controls.addChild(CycleButton.onOffBuilder(StorageScan.INSTANCE.on())
             .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.storage.scanning.tooltip")))
-            .create(0, 0, 150, 20, Component.translatable("slopmatica.storage.scanning"), (b, v) -> StorageScan.INSTANCE.setOn(v)));
+            .create(0, 0, 120, 20, Component.translatable("slopmatica.storage.scanning"), (b, v) -> StorageScan.INSTANCE.setOn(v)));
+        controls.addChild(CycleButton.onOffBuilder(c.storageScanEnderChest)
+            .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.storage.ender.tooltip")))
+            .create(0, 0, 120, 20, Component.translatable("slopmatica.storage.ender"), (b, v) -> {
+                c.storageScanEnderChest = v;
+                c.save();
+                refresh();
+            }));
         controls.addChild(CycleButton.<StorageGrouping>builder(g -> Component.translatable("slopmatica.storage.group." + g.name().toLowerCase(Locale.ROOT)), c.storageGrouping)
             .withValues(StorageGrouping.values())
             .withTooltip(g -> Tooltip.create(Component.translatable("slopmatica.storage.group." + g.name().toLowerCase(Locale.ROOT) + ".tooltip")))
-            .create(0, 0, 150, 20, Component.translatable("slopmatica.storage.group"), (b, v) -> {
+            .create(0, 0, 120, 20, Component.translatable("slopmatica.storage.group"), (b, v) -> {
                 c.storageGrouping = v;
                 c.save();
                 refresh();

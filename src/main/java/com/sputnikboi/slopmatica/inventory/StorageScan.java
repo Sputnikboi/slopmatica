@@ -20,6 +20,9 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.BundleContents;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -48,6 +51,7 @@ public final class StorageScan {
     public record Box(String dim, @Nullable List<Integer> pos, String label, int slots, Map<String, Integer> items) {
     }
 
+    private static final String ENDER = "ender";
     private Map<String, Box> boxes = new LinkedHashMap<>();
     private @Nullable Path loadedFile;
     private @Nullable String openKey;
@@ -88,9 +92,11 @@ public final class StorageScan {
         SlopmaticaConfig.get().save();
     }
 
+    /** The scanned boxes; the ender chest only when the player counts it as storage (off by default: it's usually kept apart). */
     public List<Box> boxes(Minecraft mc) {
         load(mc);
-        return List.copyOf(boxes.values());
+        boolean ender = SlopmaticaConfig.get().storageScanEnderChest;
+        return boxes.entrySet().stream().filter(e -> ender || !e.getKey().equals(ENDER)).map(Map.Entry::getValue).toList();
     }
 
     public void clear(Minecraft mc) {
@@ -115,7 +121,10 @@ public final class StorageScan {
         BlockState state = mc.level.getBlockState(pos);
         String dim = mc.level.dimension().identifier().toString();
         if (state.getBlock() instanceof EnderChestBlock) {
-            openKey = "ender";
+            if (!SlopmaticaConfig.get().storageScanEnderChest) {
+                return;
+            }
+            openKey = ENDER;
             openBox = new Box("", null, title.getString(), 0, Map.of());
             return;
         }
@@ -146,10 +155,7 @@ public final class StorageScan {
                 continue;
             }
             slots++;
-            ItemStack stack = slot.getItem();
-            if (!stack.isEmpty()) {
-                items.merge(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), stack.getCount(), Integer::sum);
-            }
+            add(items, slot.getItem());
         }
         load(mc);
         Box now = new Box(openBox.dim(), openBox.pos(), openBox.label(), slots, items);
@@ -161,6 +167,29 @@ public final class StorageScan {
         save();
         if (before == null && mc.player != null) {
             mc.player.sendOverlayMessage(Component.translatable("slopmatica.storage.scanned", boxes.size()));
+        }
+    }
+
+    /** Counts a stack, and what's packed inside it (a shulker box's or a bundle's contents) as if it were loose. */
+    private static void add(Map<String, Integer> items, ItemStack stack) {
+        if (stack.isEmpty()) {
+            return;
+        }
+        items.merge(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), stack.getCount(), Integer::sum);
+        ItemContainerContents inside = stack.get(DataComponents.CONTAINER);
+        if (inside != null) {
+            // A stack of several filled boxes holds that many copies of the contents.
+            inside.nonEmptyItemCopyStream().forEach(s -> {
+                s.setCount(s.getCount() * stack.getCount());
+                add(items, s);
+            });
+        }
+        BundleContents bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
+        if (bundle != null) {
+            bundle.itemCopies().forEach(s -> {
+                s.setCount(s.getCount() * stack.getCount());
+                add(items, s);
+            });
         }
     }
 
