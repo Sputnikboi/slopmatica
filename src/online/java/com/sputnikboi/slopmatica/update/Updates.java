@@ -71,7 +71,7 @@ public final class Updates {
         return r != null && newer(r.version(), modVersion()) ? r : null;
     }
 
-    /** An update has been downloaded and will be installed when the game closes. */
+    /** An update has been downloaded and is set to be swapped in when the game closes (checked on the next start). */
     public boolean pending() {
         return pending;
     }
@@ -137,9 +137,11 @@ public final class Updates {
                     throw new IOException("the download was corrupted");
                 }
                 swapOnExit(jar, pendingJar, target);
+                writeMarker(release.version(), pendingJar);
                 pending = true;
                 Minecraft.getInstance().execute(() -> SlopmaticaActions.chat(SlopmaticaActions.prefix().append(
-                    "Slopmatica " + release.version() + " is downloaded and will be installed when you close Minecraft.")));
+                    "Slopmatica " + release.version() + " is downloaded but not installed yet: it's swapped in after you close Minecraft,"
+                        + " and the next start tells you whether it worked.")));
             } catch (Exception e) {
                 LOGGER.warn("Update failed", e);
                 Minecraft.getInstance().execute(() -> openPage(release, e.getMessage()));
@@ -155,14 +157,74 @@ public final class Updates {
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             try {
                 boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+                // Keep trying to delete the old jar for ~30 s (Windows holds it until the game process is fully gone),
+                // and only move the new one in once the old one is gone: two copies of the mod would crash Fabric.
                 ProcessBuilder pb = windows
-                    ? new ProcessBuilder("cmd", "/c", "ping 127.0.0.1 -n 6 >nul & del /f /q \"" + oldJar + "\" & move /y \"" + pendingJar + "\" \"" + target + "\"")
-                    : new ProcessBuilder("sh", "-c", "sleep 3; rm -f '" + oldJar + "'; mv -f '" + pendingJar + "' '" + target + "'");
+                    ? new ProcessBuilder("cmd", "/c", "for /L %i in (1,1,30) do @(if exist \"" + oldJar + "\" (del /f /q \"" + oldJar
+                        + "\" >nul 2>&1 & ping 127.0.0.1 -n 2 >nul))" + " & if not exist \"" + oldJar + "\" move /y \"" + pendingJar + "\" \"" + target + "\"")
+                    : new ProcessBuilder("sh", "-c", "i=0; while [ -e '" + oldJar + "' ] && [ $i -lt 30 ]; do sleep 1; rm -f '" + oldJar + "'; i=$((i+1)); done; "
+                        + "[ -e '" + oldJar + "' ] || mv -f '" + pendingJar + "' '" + target + "'");
                 pb.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
             } catch (IOException e) {
                 LOGGER.error("Could not start the update helper", e);
             }
         }, "Slopmatica update"));
+    }
+
+    // ---- checking the swap on the next start ----------------------------------------------
+
+    private static Path marker() {
+        return FabricLoader.getInstance().getConfigDir().resolve("slopmatica-update.json");
+    }
+
+    private static void writeMarker(String version, Path pendingJar) throws IOException {
+        JsonObject o = new JsonObject();
+        o.addProperty("from", modVersion());
+        o.addProperty("to", version);
+        o.addProperty("pending", pendingJar.toString());
+        Files.writeString(marker(), o.toString());
+    }
+
+    private @Nullable Component[] startupNote;
+
+    /**
+     * At startup: if an update was downloaded last time, check whether this game is actually running it, and say so
+     * (a toast once the game has loaded). A swap that didn't happen leaves the update offered again.
+     */
+    public void checkLastUpdate() {
+        Path file = marker();
+        if (!Files.isRegularFile(file)) {
+            return;
+        }
+        try {
+            JsonObject o = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+            Files.deleteIfExists(file);
+            String to = o.get("to").getAsString();
+            String running = modVersion();
+            if (!newer(to, running)) {
+                startupNote = new Component[] {Component.literal("Slopmatica updated"), Component.literal("Now running " + running + ".")};
+                LOGGER.info("Update to {} installed", to);
+            } else {
+                Path pendingJar = Path.of(o.get("pending").getAsString());
+                boolean left = Files.exists(pendingJar);
+                Files.deleteIfExists(pendingJar); // A fresh download replaces it if asked again.
+                startupNote = new Component[] {Component.literal("Slopmatica update didn't install"),
+                    Component.literal("Still on " + running + (left ? " (the old jar couldn't be replaced)" : "") + ". Use ⬇ in the Slopmatica menu to try again.")};
+                LOGGER.warn("Update to {} did not install: still running {}, pending jar {}", to, running, left ? "left behind" : "gone");
+            }
+        } catch (Exception e) {
+            LOGGER.warn("Couldn't read {}", file, e);
+        }
+    }
+
+    /** Shows the startup note once the game has finished loading. */
+    public void tick(Minecraft mc) {
+        Component[] note = startupNote;
+        if (note != null && mc.gui.overlay() == null) {
+            startupNote = null;
+            net.minecraft.client.gui.components.toasts.SystemToast.add(mc.gui.toastManager(),
+                net.minecraft.client.gui.components.toasts.SystemToast.SystemToastId.PERIODIC_NOTIFICATION, note[0], note[1]);
+        }
     }
 
     private static @Nullable Path ownJar() {
@@ -180,7 +242,6 @@ public final class Updates {
         Blaze3D.openUri(URI.create(release.page()));
     }
 
-    /** Whether version a is newer than b, comparing dotted numbers ("0.10.0" > "0.9.2"). */
     /**
      * Semver order: dotted numbers first, then a release beats its own pre-releases
      * ({@code 0.7.0} is newer than {@code 0.7.0-beta.1}); build metadata after {@code +} is ignored.

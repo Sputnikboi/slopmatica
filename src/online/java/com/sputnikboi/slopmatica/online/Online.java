@@ -36,6 +36,8 @@ public final class Online {
         ClientTickEvents.END_CLIENT_TICK.register(mc -> CloudSync.INSTANCE.tick());
         ClientTickEvents.END_CLIENT_TICK.register(mc -> SettingsProfiles.INSTANCE.tick());
         ClientTickEvents.END_CLIENT_TICK.register(com.sputnikboi.slopmatica.cloud.FruitbowlPack.INSTANCE::tick);
+        Updates.INSTANCE.checkLastUpdate();
+        ClientTickEvents.END_CLIENT_TICK.register(Updates.INSTANCE::tick);
         Telemetry telemetry = Telemetry.INSTANCE;
         PlacementManager.INSTANCE.addListener(telemetry::placementsChanged);
         ClientTickEvents.END_CLIENT_TICK.register(mc -> telemetry.tick());
