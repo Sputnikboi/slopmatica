@@ -2,15 +2,13 @@ package com.sputnikboi.slopmatica.gui;
 
 import com.sputnikboi.slopmatica.config.SlopmaticaConfig;
 import com.sputnikboi.slopmatica.config.SlopmaticaConfig.StorageGrouping;
-import com.sputnikboi.slopmatica.inventory.ColorKey;
-import com.sputnikboi.slopmatica.inventory.ItemColors;
-import com.sputnikboi.slopmatica.inventory.Materials;
 import com.sputnikboi.slopmatica.inventory.StorageScan;
 import com.sputnikboi.slopmatica.inventory.StorageScan.Box;
+import com.sputnikboi.slopmatica.inventory.StorageGroups;
+import com.sputnikboi.slopmatica.inventory.StorageGroups.Group;
+import com.sputnikboi.slopmatica.inventory.StorageGroups.Total;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -26,12 +24,8 @@ import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
@@ -43,9 +37,10 @@ public class StorageScanScreen extends Screen {
     private static final int CHEST_SLOTS = 27;
 
     private final @Nullable Screen parent;
-    private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, 70, 33);
+    private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, 106, 33);
     private Rows list;
     private StringWidget summary;
+    private StringWidget planLine;
 
     public StorageScanScreen(@Nullable Screen parent) {
         super(Component.translatable("slopmatica.storage.title"));
@@ -59,6 +54,7 @@ public class StorageScanScreen extends Screen {
         header.defaultCellSetting().alignHorizontallyCenter();
         header.addChild(new StringWidget(title, font));
         summary = header.addChild(new StringWidget(Math.min(width - 20, 520), 9, Component.empty(), font));
+        planLine = header.addChild(new StringWidget(Math.min(width - 20, 520), 9, Component.empty(), font));
         LinearLayout controls = header.addChild(LinearLayout.horizontal().spacing(8));
         controls.addChild(CycleButton.onOffBuilder(StorageScan.INSTANCE.on())
             .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.storage.scanning.tooltip")))
@@ -68,6 +64,7 @@ public class StorageScanScreen extends Screen {
             .create(0, 0, 120, 20, Component.translatable("slopmatica.storage.ender"), (b, v) -> {
                 c.storageScanEnderChest = v;
                 c.save();
+                StorageScan.INSTANCE.changed();
                 refresh();
             }));
         controls.addChild(CycleButton.<StorageGrouping>builder(g -> Component.translatable("slopmatica.storage.group." + g.name().toLowerCase(Locale.ROOT)), c.storageGrouping)
@@ -77,6 +74,19 @@ public class StorageScanScreen extends Screen {
                 c.storageGrouping = v;
                 c.save();
                 refresh();
+            }));
+        LinearLayout labels = header.addChild(LinearLayout.horizontal().spacing(8));
+        labels.addChild(CycleButton.onOffBuilder(c.storageTitles)
+            .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.storage.titles.tooltip")))
+            .create(0, 0, 150, 20, Component.translatable("slopmatica.storage.titles"), (b, v) -> {
+                c.storageTitles = v;
+                c.save();
+            }));
+        labels.addChild(CycleButton.onOffBuilder(c.storageFloatingLabels)
+            .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.storage.floating.tooltip")))
+            .create(0, 0, 150, 20, Component.translatable("slopmatica.storage.floating"), (b, v) -> {
+                c.storageFloatingLabels = v;
+                c.save();
             }));
         list = layout.addToContents(new Rows(minecraft));
 
@@ -96,31 +106,9 @@ public class StorageScanScreen extends Screen {
         repositionElements();
     }
 
-    /** One item across every scanned box. */
-    private record Total(String id, Item item, int count, int stacks, List<Box> boxes) {
-    }
-
-    private record Group(Component name, int order, List<Total> items) {
-        int stacks() {
-            return items.stream().mapToInt(Total::stacks).sum();
-        }
-
-        long boxes() {
-            return items.stream().flatMap(t -> t.boxes().stream()).distinct().count();
-        }
-    }
-
     private void refresh() {
         List<Box> boxes = StorageScan.INSTANCE.boxes(minecraft);
-        List<Total> totals = new ArrayList<>();
-        StorageScan.totals(boxes).forEach((id, count) -> {
-            Identifier key = Identifier.tryParse(id);
-            Item item = key == null ? null : BuiltInRegistries.ITEM.getOptional(key).orElse(null);
-            if (item != null) {
-                int max = Math.max(1, new ItemStack(item).getMaxStackSize());
-                totals.add(new Total(id, item, count, (count + max - 1) / max, StorageScan.holding(boxes, id)));
-            }
-        });
+        List<Total> totals = StorageGroups.totals(boxes);
         int slots = boxes.stream().mapToInt(Box::slots).sum();
         int used = boxes.stream().mapToInt(b -> b.items().values().stream().mapToInt(Integer::intValue).sum() > 0 ? 1 : 0).sum();
         int stacks = totals.stream().mapToInt(Total::stacks).sum();
@@ -128,84 +116,35 @@ public class StorageScanScreen extends Screen {
             ? Component.translatable(StorageScan.INSTANCE.on() ? "slopmatica.storage.empty_on" : "slopmatica.storage.empty_off").withColor(DETAIL_COLOR)
             : Component.translatable("slopmatica.storage.summary", boxes.size(), totals.size(), stacks, slots, boxes.size() - used).withColor(DETAIL_COLOR));
 
+        StorageScan.Plan plan = StorageScan.INSTANCE.plan(minecraft);
+        // Where each group goes: the marked containers holding a piece of it.
+        Map<Integer, List<String>> placed = new HashMap<>();
+        Map<String, Box> byKey = new HashMap<>();
+        plan.bins().forEach(b -> byKey.put(b.key(), b));
+        plan.result().bins().forEach((key, pieces) -> pieces.forEach(p -> {
+            Box b = byKey.get(key);
+            String where = b == null || b.pos() == null ? key : b.pos().get(0) + " " + b.pos().get(1) + " " + b.pos().get(2);
+            placed.computeIfAbsent(p.group(), k -> new ArrayList<>()).add(where + (p.parts() > 1 ? "  (" + p.part() + "/" + p.parts() + ")" : ""));
+        }));
+        int needMore = plan.result().unplaced().stream().mapToInt(g -> (plan.groups().get(g).stacks() + CHEST_SLOTS - 1) / CHEST_SLOTS).sum();
+        if (plan.bins().isEmpty()) {
+            planLine.setMessage(Component.translatable("slopmatica.storage.plan.none").withColor(DETAIL_COLOR));
+        } else if (needMore > 0) {
+            planLine.setMessage(Component.translatable("slopmatica.storage.plan.short", plan.bins().size(), needMore).withColor(0xFFFF8060));
+        } else {
+            planLine.setMessage(Component.translatable("slopmatica.storage.plan.ok", plan.bins().size(), plan.result().spare().size()).withColor(0xFF60D070));
+        }
+
         List<Row> rows = new ArrayList<>();
-        for (Group g : groups(totals)) {
-            rows.add(new HeaderRow(g));
+        List<Group> groups = plan.groups();
+        for (int i = 0; i < groups.size(); i++) {
+            Group g = groups.get(i);
+            rows.add(new HeaderRow(g, plan.bins().isEmpty() ? null : placed.getOrDefault(i, List.of())));
             g.items().forEach(t -> rows.add(new ItemRow(t)));
         }
         list.replaceEntries(rows);
         list.setScrollAmount(0);
         layout.arrangeElements();
-    }
-
-    private List<Group> groups(List<Total> totals) {
-        StorageGrouping by = SlopmaticaConfig.get().storageGrouping;
-        Map<Object, Group> out = new LinkedHashMap<>();
-        Map<Item, CreativeModeTab> tabs = by == StorageGrouping.USE ? tabs() : Map.of();
-        List<CreativeModeTab> tabOrder = new ArrayList<>(new LinkedHashMap<>(tabs).values().stream().distinct().toList());
-        for (Total t : totals) {
-            Object key;
-            Component name;
-            int order;
-            switch (by) {
-                case COLOR -> {
-                    ColorKey.Name c = ColorKey.name(ItemColors.of(minecraft, t.item()));
-                    key = c;
-                    name = Component.translatable("slopmatica.storage.color." + c.name().toLowerCase(Locale.ROOT));
-                    order = c.ordinal();
-                }
-                case MATERIAL -> {
-                    Materials.Group m = Materials.of(Identifier.parse(t.id()).getPath());
-                    key = m;
-                    name = Component.translatable("slopmatica.storage.material." + m.name().toLowerCase(Locale.ROOT));
-                    order = m.ordinal();
-                }
-                default -> {
-                    CreativeModeTab tab = tabs.get(t.item());
-                    key = tab == null ? "other" : tab;
-                    name = tab == null ? Component.translatable("slopmatica.storage.material.other") : tab.getDisplayName();
-                    order = tab == null ? Integer.MAX_VALUE : tabOrder.indexOf(tab);
-                }
-            }
-            out.computeIfAbsent(key, k -> new Group(name, order, new ArrayList<>())).items().add(t);
-        }
-        Comparator<Total> within = by == StorageGrouping.COLOR
-            ? Comparator.comparingLong((Total t) -> ColorKey.key(ItemColors.of(minecraft, t.item()))).thenComparingInt(t -> BuiltInRegistries.ITEM.getId(t.item()))
-            : Comparator.comparingInt((Total t) -> BuiltInRegistries.ITEM.getId(t.item()));
-        out.values().forEach(g -> g.items().sort(within));
-        return out.values().stream().sorted(Comparator.comparingInt(Group::order)).toList();
-    }
-
-    /** Which creative tab each item belongs to. */
-    private Map<Item, CreativeModeTab> tabs() {
-        Map<Item, CreativeModeTab> out = new HashMap<>();
-        if (minecraft.player == null || minecraft.level == null) {
-            return out;
-        }
-        CreativeModeTabs.tryRebuildTabContents(minecraft.player.connection.enabledFeatures(), false, minecraft.level.registryAccess());
-        // The creative menu's own order: an item's first tab is its home (white wool is Colored Blocks,
-        // though the Redstone tab lists it too for sculk sensors).
-        List<CreativeModeTab> order = new ArrayList<>();
-        for (CreativeModeTab tab : CreativeModeTabs.tabs()) {
-            if (tab.getType() == CreativeModeTab.Type.CATEGORY) {
-                order.add(tab);
-            }
-        }
-        for (CreativeModeTab tab : order) {
-            for (ItemStack s : tab.getDisplayItems()) {
-                out.putIfAbsent(s.getItem(), tab);
-            }
-        }
-        // Keep the tab order for sorting groups.
-        Map<Item, CreativeModeTab> ordered = new LinkedHashMap<>();
-        for (CreativeModeTab tab : order) {
-            out.forEach((item, t) -> {
-                if (t == tab) {
-                    ordered.put(item, t);
-                }
-            });
-        }
-        return ordered;
     }
 
     private static String amount(int n) {
@@ -246,9 +185,12 @@ public class StorageScanScreen extends Screen {
     private class HeaderRow extends Row {
         private final Group group;
         private final String detail;
+        /** The marked containers it goes in (empty: no room), or null when nothing is marked. */
+        private final @Nullable List<String> placed;
 
-        HeaderRow(Group group) {
+        HeaderRow(Group group, @Nullable List<String> placed) {
             this.group = group;
+            this.placed = placed;
             int stacks = group.stacks();
             int chests = (stacks + CHEST_SLOTS - 1) / CHEST_SLOTS;
             this.detail = Component.translatable("slopmatica.storage.group_detail",
@@ -260,8 +202,14 @@ public class StorageScanScreen extends Screen {
         @Override
         public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float a) {
             int y = getContentYMiddle() - 4;
-            graphics.text(font, group.name(), getContentX() + 2, y, GROUP_COLOR);
+            graphics.text(font, group.name(), getContentX() + 2, y, placed != null && placed.isEmpty() ? 0xFFFF8060 : GROUP_COLOR);
             graphics.text(font, detail, getContentRight() - 4 - font.width(detail), y, DETAIL_COLOR);
+            if (hovered && placed != null) {
+                List<Component> lines = new ArrayList<>();
+                lines.add(Component.translatable(placed.isEmpty() ? "slopmatica.storage.goes.none" : "slopmatica.storage.goes"));
+                placed.forEach(w -> lines.add(Component.literal(w).withColor(DETAIL_COLOR)));
+                graphics.setTooltipForNextFrame(font, lines, Optional.empty(), mouseX, mouseY);
+            }
         }
 
         @Override

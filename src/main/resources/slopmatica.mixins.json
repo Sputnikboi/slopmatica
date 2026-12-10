@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "AbstractContainerScreenAccessor",
+    "ScreenTitleAccessor",
     "BlockItemInvoker",
     "ClientLevelMixin",
     "KeyBindsListMixin",

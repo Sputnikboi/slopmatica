@@ -131,6 +131,19 @@ public final class DevHarness {
                 };
                 boolean handled = mc.gui.screen().keyPressed(event);
                 LOGGER.info("dev key {} handled={} focus={}", step, handled, mc.gui.screen() == null ? null : mc.gui.screen().getFocused());
+            } else if (step.startsWith("button ") && mc.gui.screen() != null) {
+                // button <text>: left-click the first widget whose label contains the text.
+                String want = step.substring(7);
+                Screen screen = mc.gui.screen();
+                for (var child : screen.children()) {
+                    if (child instanceof net.minecraft.client.gui.components.AbstractWidget w && w.getMessage().getString().contains(want)) {
+                        var event = new net.minecraft.client.input.MouseButtonEvent(w.getX() + w.getWidth() / 2.0, w.getY() + w.getHeight() / 2.0,
+                            new net.minecraft.client.input.MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
+                        w.mouseClicked(event, false);
+                        LOGGER.info("dev button '{}' -> {}", want, w.getMessage().getString());
+                        break;
+                    }
+                }
             } else if (step.startsWith("click ") && mc.gui.screen() != null) {
                 // click <x> <y> [right] in GUI coordinates, left button unless "right".
                 String[] parts = step.split(" ");

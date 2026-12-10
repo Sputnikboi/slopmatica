@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.world.InteractionResult;
@@ -47,8 +48,18 @@ public final class StorageScan {
     private static final Logger LOGGER = LoggerFactory.getLogger("Slopmatica");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
-    /** One scanned container. items: item id to count. pos is null for the ender chest (it's the same everywhere). */
-    public record Box(String dim, @Nullable List<Integer> pos, String label, int slots, Map<String, Integer> items) {
+    /**
+     * One scanned container. items: item id to count. pos is null for the ender chest (it's the same everywhere).
+     * storage: when the player marked it as a storage container (0: not marked); marking order is filling order.
+     */
+    public record Box(String dim, @Nullable List<Integer> pos, String label, int slots, Map<String, Integer> items, long storage) {
+        public String key() {
+            return pos == null ? ENDER : dim + " " + pos.get(0) + " " + pos.get(1) + " " + pos.get(2);
+        }
+    }
+
+    /** The current storage plan: each marked container's label, and what didn't fit. */
+    public record Plan(Map<String, List<Component>> labels, List<StorageGroups.Group> groups, StoragePlan.Result result, List<Box> bins) {
     }
 
     private static final String ENDER = "ender";
@@ -57,6 +68,10 @@ public final class StorageScan {
     private @Nullable String openKey;
     private @Nullable Box openBox;
     private @Nullable Object openScreen;
+    private @Nullable Component openTitle;
+    private int version;
+    private @Nullable Plan plan;
+    private String planFor = "";
     /** The block the player last right-clicked, and when: a container screen opening soon after belongs to it. */
     private @Nullable BlockPos lastUsed;
     private long lastUsedAt;
@@ -66,14 +81,17 @@ public final class StorageScan {
 
     public static void register() {
         ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> {
-            if (screen instanceof AbstractContainerScreen<?>) {
+            if (screen instanceof AbstractContainerScreen<?> container) {
                 if (screen != INSTANCE.openScreen) { // Resizing re-inits the same screen: keep tracking it.
                     INSTANCE.openScreen = screen;
+                    INSTANCE.openTitle = screen.getTitle();
                     INSTANCE.opened(mc, screen.getTitle());
                 }
+                INSTANCE.decorate(mc, container);
             }
         });
         ClientTickEvents.END_CLIENT_TICK.register(INSTANCE::tick);
+        LevelRenderEvents.COLLECT_SUBMITS.register(INSTANCE::submitLabels);
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
             if (level.isClientSide()) {
                 INSTANCE.lastUsed = hit.getBlockPos();
@@ -102,7 +120,145 @@ public final class StorageScan {
     public void clear(Minecraft mc) {
         load(mc);
         boxes.clear();
+        changed();
+    }
+
+    /** Settings that change the plan (grouping, ender chest) were changed. */
+    public void changed() {
+        version++;
         save();
+    }
+
+    public boolean isStorage(@Nullable String key) {
+        Box b = key == null ? null : boxes.get(key);
+        return b != null && b.storage() > 0;
+    }
+
+    /** Marks or unmarks a container as storage (the open one, possibly before its contents were first recorded). */
+    public void toggleStorage(String key) {
+        Box b = boxes.get(key);
+        if (b == null && key.equals(openKey) && openBox != null) {
+            b = openBox;
+        }
+        if (b == null) {
+            return;
+        }
+        boxes.put(key, new Box(b.dim(), b.pos(), b.label(), b.slots(), b.items(), b.storage() > 0 ? 0 : System.currentTimeMillis()));
+        changed();
+    }
+
+    /** The plan for this world's storage, worked out again only when something changed. */
+    public Plan plan(Minecraft mc) {
+        load(mc);
+        SlopmaticaConfig c = SlopmaticaConfig.get();
+        String key = version + " " + c.storageGrouping + " " + c.storageScanEnderChest + " " + loadedFile;
+        if (plan != null && key.equals(planFor)) {
+            return plan;
+        }
+        List<Box> all = boxes(mc);
+        List<StorageGroups.Group> groups = StorageGroups.groups(mc, StorageGroups.totals(all));
+        List<Box> bins = all.stream().filter(b -> b.storage() > 0 && b.pos() != null && b.slots() > 0)
+            .sorted(java.util.Comparator.comparingLong(Box::storage)).toList();
+        StoragePlan.Result result = StoragePlan.assign(groups.stream().map(StorageGroups.Group::stacks).toList(),
+            bins.stream().map(b -> new StoragePlan.Bin(b.key(), b.slots())).toList());
+        Map<String, List<Component>> labels = new LinkedHashMap<>();
+        result.bins().forEach((k, pieces) -> labels.put(k, pieces.stream().<Component>map(p -> p.parts() > 1
+            ? Component.empty().append(groups.get(p.group()).name()).append(" " + p.part() + "/" + p.parts())
+            : groups.get(p.group()).name()).toList()));
+        for (String k : result.spare()) {
+            labels.put(k, List.of(Component.translatable("slopmatica.storage.spare")));
+        }
+        plan = new Plan(labels, groups, result, bins);
+        planFor = key;
+        return plan;
+    }
+
+    /** On a container screen: the Storage toggle (while scanning), and the planned label as its title. */
+    private void decorate(Minecraft mc, AbstractContainerScreen<?> screen) {
+        String key = openKey;
+        if (key == null || key.equals(ENDER) || !on()) {
+            return;
+        }
+        var acc = (com.sputnikboi.slopmatica.mixin.AbstractContainerScreenAccessor) screen;
+        int x = acc.slopmatica$leftPos() + acc.slopmatica$imageWidth() - 72;
+        int y = Math.max(0, acc.slopmatica$topPos() - 22);
+        net.minecraft.client.gui.components.Button button = net.minecraft.client.gui.components.Button.builder(markLabel(key), b -> {
+            toggleStorage(key);
+            b.setMessage(markLabel(key));
+            retitle(mc, screen, key);
+        }).bounds(x, y, 72, 20).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("slopmatica.storage.mark.tooltip"))).build();
+        net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen).add(button);
+        retitle(mc, screen, key);
+    }
+
+    private Component markLabel(String key) {
+        return Component.translatable(isStorage(key) ? "slopmatica.storage.marked" : "slopmatica.storage.mark");
+    }
+
+    private void retitle(Minecraft mc, AbstractContainerScreen<?> screen, String key) {
+        List<Component> parts = isStorage(key) && SlopmaticaConfig.get().storageTitles ? plan(mc).labels().get(key) : null;
+        int room = ((com.sputnikboi.slopmatica.mixin.AbstractContainerScreenAccessor) screen).slopmatica$imageWidth() - 16;
+        Component title = parts != null ? fit(mc.font, parts, room) : openTitle;
+        if (title != null) {
+            ((com.sputnikboi.slopmatica.mixin.ScreenTitleAccessor) screen).slopmatica$setTitle(title);
+        }
+    }
+
+    /** "Redstone, Wood, Wool, Iron", or as many as fit in {@code room} pixels then "+2". */
+    static Component fit(net.minecraft.client.gui.Font font, List<Component> parts, int room) {
+        for (int k = parts.size(); k >= 1; k--) {
+            net.minecraft.network.chat.MutableComponent c = Component.empty();
+            for (int i = 0; i < k; i++) {
+                c.append(i == 0 ? Component.empty() : Component.literal(", ")).append(parts.get(i));
+            }
+            if (k < parts.size()) {
+                c.append(" +" + (parts.size() - k));
+            }
+            if (font.width(c) <= room || k == 1) {
+                return font.width(c) <= room ? c : Component.literal(font.plainSubstrByWidth(c.getString(), room - font.width("…")) + "…");
+            }
+        }
+        return Component.empty();
+    }
+
+    /** Floating labels over marked containers nearby (an option, for while sorting). */
+    private void submitLabels(net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext context) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!SlopmaticaConfig.get().storageFloatingLabels || mc.level == null || mc.player == null) {
+            return;
+        }
+        Plan p = plan(mc);
+        if (p.labels().isEmpty()) {
+            return;
+        }
+        String dim = mc.level.dimension().identifier().toString();
+        var camera = context.levelState().cameraRenderState;
+        net.minecraft.world.phys.Vec3 cam = camera.pos;
+        for (Box b : p.bins()) {
+            List<Component> lines = p.labels().get(b.key());
+            if (lines == null || !b.dim().equals(dim)) {
+                continue;
+            }
+            BlockPos pos = new BlockPos(b.pos().get(0), b.pos().get(1), b.pos().get(2));
+            if (pos.distToCenterSqr(cam) > 64 * 64) {
+                continue;
+            }
+            double cx = 0.5, cz = 0.5;
+            BlockState state = mc.level.getBlockState(pos);
+            if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
+                net.minecraft.core.Direction d = ChestBlock.getConnectedDirection(state);
+                cx += d.getStepX() * 0.5; // Centred over both halves.
+                cz += d.getStepZ() * 0.5;
+            }
+            var pose = context.poseStack();
+            pose.pushPose();
+            pose.translate(pos.getX() - cam.x, pos.getY() - cam.y, pos.getZ() - cam.z);
+            for (int i = 0; i < lines.size(); i++) { // One group per line, the first on top.
+                context.submitNodeCollector().submitNameTag(pose, new net.minecraft.world.phys.Vec3(cx, 1.15 + 0.27 * (lines.size() - 1 - i), cz), 0,
+                    lines.get(i), true, net.minecraft.util.LightCoordsUtil.FULL_BRIGHT, camera);
+            }
+            pose.popPose();
+        }
     }
 
     /** A container screen opened: remember which block it belongs to (the one the player is looking at). */
@@ -125,7 +281,7 @@ public final class StorageScan {
                 return;
             }
             openKey = ENDER;
-            openBox = new Box("", null, title.getString(), 0, Map.of());
+            openBox = new Box("", null, title.getString(), 0, Map.of(), 0);
             return;
         }
         if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
@@ -135,7 +291,7 @@ public final class StorageScan {
             }
         }
         openKey = dim + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ();
-        openBox = new Box(dim, List.of(pos.getX(), pos.getY(), pos.getZ()), title.getString(), 0, Map.of());
+        openBox = new Box(dim, List.of(pos.getX(), pos.getY(), pos.getZ()), title.getString(), 0, Map.of(), 0);
     }
 
     /** While a scanned container is open, keep its record in step with what's in it. */
@@ -158,13 +314,13 @@ public final class StorageScan {
             add(items, slot.getItem());
         }
         load(mc);
-        Box now = new Box(openBox.dim(), openBox.pos(), openBox.label(), slots, items);
         Box before = boxes.get(openKey);
+        Box now = new Box(openBox.dim(), openBox.pos(), openBox.label(), slots, items, before == null ? 0 : before.storage());
         if (Objects.equals(before, now)) {
             return;
         }
         boxes.put(openKey, now);
-        save();
+        changed();
         if (before == null && mc.player != null) {
             mc.player.sendOverlayMessage(Component.translatable("slopmatica.storage.scanned", boxes.size()));
         }

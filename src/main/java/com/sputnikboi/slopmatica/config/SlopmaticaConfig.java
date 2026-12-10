@@ -133,6 +133,10 @@ public final class SlopmaticaConfig {
     public boolean storageScan = false;
     /** Whether the storage scan counts the ender chest (off: it's usually kept apart from main storage). */
     public boolean storageScanEnderChest = false;
+    /** Marked storage containers show their planned label as their title. */
+    public boolean storageTitles = true;
+    /** Marked storage containers show their planned label floating above them. */
+    public boolean storageFloatingLabels = false;
     /** How the storage scan screen groups items. */
     public StorageGrouping storageGrouping = StorageGrouping.USE;
     /** Where the Fruitbowl pack is published (its site's /api/pack/info). */
