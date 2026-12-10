@@ -129,6 +129,10 @@ public final class SlopmaticaConfig {
     public boolean fruitbowlPackAutoUpdate = false;
     /** How container sort orders items. */
     public SortOrder sortOrder = SortOrder.ITEM;
+    /** Record what's in each container the player opens (storage scan). */
+    public boolean storageScan = false;
+    /** How the storage scan screen groups items. */
+    public StorageGrouping storageGrouping = StorageGrouping.USE;
     /** Where the Fruitbowl pack is published (its site's /api/pack/info). */
     public String fruitbowlPackSite = "https://fruitbowl.gay";
     /** The file format copies are saved in. */
@@ -244,6 +248,12 @@ public final class SlopmaticaConfig {
     }
 
     /** Which missing ghost on the crosshair line Easy Place places (it never places off the line). */
+    public enum StorageGrouping {
+        USE,
+        MATERIAL,
+        COLOR
+    }
+
     public enum SortOrder {
         ITEM,
         NAME,

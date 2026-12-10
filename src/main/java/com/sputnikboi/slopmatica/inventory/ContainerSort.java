@@ -117,7 +117,7 @@ public final class ContainerSort {
     }
 
     /** Menus that are just storage: every non-player slot holds anything (or any one kind of thing). */
-    private static boolean storage(AbstractContainerMenu menu) {
+    static boolean storage(AbstractContainerMenu menu) {
         return menu instanceof ChestMenu || menu instanceof ShulkerBoxMenu || menu instanceof HopperMenu || menu instanceof DispenserMenu;
     }
 

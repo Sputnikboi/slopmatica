@@ -109,6 +109,7 @@ public final class DevHarness {
                     case "plan" -> new com.sputnikboi.slopmatica.gui.InventoryPlanScreen(null);
                     case "split" -> new com.sputnikboi.slopmatica.gui.SplitScreen(null, PlacementManager.INSTANCE.selected().orElseThrow());
                     case "profiles" -> com.sputnikboi.slopmatica.online.Online.profiles(null);
+                    case "storage" -> new com.sputnikboi.slopmatica.gui.StorageScanScreen(null);
                     case "fruitbowl" -> com.sputnikboi.slopmatica.online.Online.fruitbowlPack(null);
                     case "board" -> com.sputnikboi.slopmatica.online.Online.boardBrowser(null);
                     case "report" -> com.sputnikboi.slopmatica.online.Online.bugReport(null);

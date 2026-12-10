@@ -104,6 +104,9 @@ public class SlopmaticaMenuScreen extends Screen {
         }).width((BUTTON_WIDTH - 8) / 3).tooltip(Tooltip.create(Component.translatable("slopmatica.menu.paste.tooltip"))).build()).active = inWorld;
         copyRow.addChild(Button.builder(Component.translatable("slopmatica.menu.clear_selection"), b -> Selection.INSTANCE.clear())
             .width(BUTTON_WIDTH - 8 - 2 * ((BUTTON_WIDTH - 8) / 3)).build()).active = inWorld;
+        column.addChild(Button.builder(Component.translatable(com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.on() ? "slopmatica.menu.storage.on" : "slopmatica.menu.storage"),
+                b -> minecraft.gui.setScreen(new StorageScanScreen(this)))
+            .width(BUTTON_WIDTH).tooltip(Tooltip.create(Component.translatable("slopmatica.menu.storage.tooltip"))).build()).active = inWorld;
         if (Online.available()) {
             LinearLayout cloudRow = column.addChild(LinearLayout.horizontal().spacing(4));
             cloudRow.addChild(Button.builder(Component.translatable("slopmatica.menu.cloud"), b -> minecraft.gui.setScreen(Online.cloudScreen(this)))

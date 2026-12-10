@@ -15,14 +15,14 @@ import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 
 /** An item's colour for sorting: its dye colour if its name has one, else its texture's average, else its block's map colour. */
-final class ItemColors {
+public final class ItemColors {
     private static final Map<Item, Integer> CACHE = new HashMap<>();
     private static Object cachedFor;
 
     private ItemColors() {
     }
 
-    static int of(Minecraft mc, Item item) {
+    public static int of(Minecraft mc, Item item) {
         if (cachedFor != mc.getResourceManager()) { // Resource packs changed: textures may have too.
             CACHE.clear();
             cachedFor = mc.getResourceManager();
@@ -72,7 +72,7 @@ final class ItemColors {
                 return ColorKey.UNKNOWN;
             }
             int w = img.getWidth(), h = Math.min(img.getHeight(), w); // Animated strips: first frame.
-            return ColorKey.average(img.getRGB(0, 0, w, h, null, 0, w));
+            return ColorKey.dominant(img.getRGB(0, 0, w, h, null, 0, w));
         } catch (Exception e) {
             return ColorKey.UNKNOWN;
         }
