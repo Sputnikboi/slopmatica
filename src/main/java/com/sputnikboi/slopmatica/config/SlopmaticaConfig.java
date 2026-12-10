@@ -127,6 +127,8 @@ public final class SlopmaticaConfig {
     public boolean saveAirAsVoid = false;
     /** Fruitbowl members: download new Fruitbowl resource pack versions by themselves and switch to them. */
     public boolean fruitbowlPackAutoUpdate = false;
+    /** How container sort orders items. */
+    public SortOrder sortOrder = SortOrder.ITEM;
     /** Where the Fruitbowl pack is published (its site's /api/pack/info). */
     public String fruitbowlPackSite = "https://fruitbowl.gay";
     /** The file format copies are saved in. */
@@ -242,6 +244,12 @@ public final class SlopmaticaConfig {
     }
 
     /** Which missing ghost on the crosshair line Easy Place places (it never places off the line). */
+    public enum SortOrder {
+        ITEM,
+        NAME,
+        COLOR
+    }
+
     public enum EasyPlaceOrder {
         /** The furthest one first, so blocks placed nearby never get in the way of ones further off. */
         FURTHEST,

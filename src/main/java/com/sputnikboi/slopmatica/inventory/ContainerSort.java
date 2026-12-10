@@ -105,7 +105,7 @@ public final class ContainerSort {
                 // An overfilled stack (from commands) counts as full, so nothing is moved onto it.
                 Math.max(item.getCount(), Math.min(item.getMaxStackSize(), slot.getMaxStackSize(item)))));
         }
-        List<Integer> clicks = SortPlan.clicks(stacks, ORDER);
+        List<Integer> clicks = SortPlan.clicks(stacks, order(mc));
         for (int i : clicks) {
             mc.gameMode.handleContainerInput(menu.containerId, region.get(i).index, 0, ContainerInput.PICKUP, mc.player);
         }
@@ -146,9 +146,21 @@ public final class ContainerSort {
         }
     }
 
-    /** By item (the game's own registry order keeps families together), then by name for renamed or varied items. */
-    private static final Comparator<Object> ORDER = Comparator
-        .comparingInt((Object o) -> BuiltInRegistries.ITEM.getId(((Kind) o).stack().getItem()))
+    private static final Comparator<Object> BY_ID = Comparator.comparingInt((Object o) -> BuiltInRegistries.ITEM.getId(((Kind) o).stack().getItem()));
+    private static final Comparator<Object> BY_NAME = Comparator.comparing((Object o) -> ((Kind) o).stack().getHoverName().getString().toLowerCase(java.util.Locale.ROOT));
+    private static final Comparator<Object> TIES = BY_ID
         .thenComparing(o -> ((Kind) o).stack().getHoverName().getString())
         .thenComparing(o -> ((Kind) o).stack().getComponentsPatch().toString());
+
+    /**
+     * ITEM: the game's own registry order, which keeps families together. NAME: A to Z by shown name.
+     * COLOR: along the rainbow, then greys, then items with no colour found.
+     */
+    private static Comparator<Object> order(Minecraft mc) {
+        return switch (com.sputnikboi.slopmatica.config.SlopmaticaConfig.get().sortOrder) {
+            case ITEM -> TIES;
+            case NAME -> BY_NAME.thenComparing(TIES);
+            case COLOR -> Comparator.comparingLong((Object o) -> ColorKey.key(ItemColors.of(mc, ((Kind) o).stack().getItem()))).thenComparing(TIES);
+        };
+    }
 }
