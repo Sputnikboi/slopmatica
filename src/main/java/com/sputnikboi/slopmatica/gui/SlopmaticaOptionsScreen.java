@@ -155,7 +155,8 @@ public class SlopmaticaOptionsScreen extends OptionsSubScreen {
         list.addHeader(Component.translatable("slopmatica.options.other"));
         Button importButton = Button.builder(Component.translatable("slopmatica.options.import_litematica"), b -> minecraft.gui.setScreen(new LitematicaImportScreen(this)))
             .tooltip(Tooltip.create(Component.translatable("slopmatica.options.import_litematica.tooltip"))).width(WIDE).build();
-        list.addSmall(cycle("slopmatica.options.sort_order", SlopmaticaConfig.SortOrder.values(), c.sortOrder, v -> c.sortOrder = v), null);
+        list.addSmall(cycle("slopmatica.options.sort_order", SlopmaticaConfig.SortOrder.values(), c.sortOrder, v -> c.sortOrder = v),
+            toggle("slopmatica.options.sort_inventory", c.sortInventory, v -> c.sortInventory = v, false));
         if (Online.available()) {
             list.addSmall(toggle("slopmatica.options.telemetry", c.telemetry, v -> c.telemetry = v, false).createButton(minecraft.options), importButton);
         } else {

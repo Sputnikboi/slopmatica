@@ -129,6 +129,8 @@ public final class SlopmaticaConfig {
     public boolean fruitbowlPackAutoUpdate = false;
     /** How container sort orders items. */
     public SortOrder sortOrder = SortOrder.ITEM;
+    /** The sort key also sorts your own inventory (off: it only sorts containers). */
+    public boolean sortInventory = false;
     /** Record what's in each container the player opens (storage scan). */
     public boolean storageScan = false;
     /** Whether the storage scan counts the ender chest (off: it's usually kept apart from main storage). */

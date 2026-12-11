@@ -26,8 +26,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Sorts a container (or your inventory) from its screen: the sort key, middle click by default, sorts
- * whatever the mouse is over: a chest, barrel, shulker box, ender chest, hopper or dispenser, or your own
- * 27 inventory slots (the hotbar stays as it is). Off a slot, it sorts the container. Done with ordinary
+ * whatever the mouse is over: a chest, barrel, shulker box, ender chest, hopper or dispenser, or (with
+ * {@code sortInventory} on, off by default) your own 27 inventory slots (the hotbar stays as it is). Off a slot, it sorts the container. Done with ordinary
  * slot clicks ({@link SortPlan}), so it works on any server.
  *
  * <p>In creative, middle click on an item still copies it (vanilla); sorting happens on empty slots and
@@ -68,6 +68,9 @@ public final class ContainerSort {
             return false; // Creative's middle click copies the item.
         }
         boolean inventory = hovered != null && hovered.container instanceof Inventory;
+        if (inventory && !com.sputnikboi.slopmatica.config.SlopmaticaConfig.get().sortInventory) {
+            return false; // Sorting your own inventory is opt-in.
+        }
         return sortPart(mc, screen, inventory, hovered != null ? hovered.container : null);
     }
 
