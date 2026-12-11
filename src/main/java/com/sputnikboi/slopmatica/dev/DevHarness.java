@@ -318,6 +318,13 @@ public final class DevHarness {
             } else if (step.equals("ignoreair")) {
                 PlacementManager.INSTANCE.selected().ifPresent(p -> p.setIgnoreAir(!p.ignoreAir()));
                 PlacementManager.INSTANCE.changed();
+            } else if (step.equals("storageclear")) {
+                com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.clear(mc);
+            } else if (step.equals("storageplan")) {
+                // storageplan: each marked container's label, as the plan has it now
+                var plan = com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.plan(mc);
+                plan.labels().forEach((k, v) -> LOGGER.info("dev storageplan {} -> {}", k, v.stream().map(net.minecraft.network.chat.Component::getString).toList()));
+                LOGGER.info("dev storageplan outgrown {} unplaced {}", plan.outgrown(), plan.result().unplaced());
             } else if (step.startsWith("highlight ")) {
                 // highlight <group name>: what the group's highlight toggle in the Storage Scan screen does
                 String name = step.substring(10).trim();

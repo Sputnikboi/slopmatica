@@ -42,6 +42,8 @@ public final class StorageHighlight {
 
     /** The highlighted group's id (StorageGroups.Group.id), or null. */
     private @Nullable String groupId;
+    /** Every item seen in it since it was turned on: it may all be in your inventory, mid-move, and gone from the scan. */
+    private final Set<String> seen = new HashSet<>();
 
     private StorageHighlight() {
     }
@@ -60,17 +62,18 @@ public final class StorageHighlight {
 
     public void toggle(String id) {
         groupId = id.equals(groupId) ? null : id;
+        seen.clear();
     }
 
     public void off() {
         groupId = null;
+        seen.clear();
     }
 
-    /** What's highlighted now: the group (as the plan currently has it) and its index, or null. */
-    private record Active(StorageGroups.Group group, int index, Set<String> ids, StorageScan.Plan plan) {
+    /** What's highlighted now: its name, items, an icon, and where it's meant to go. */
+    private record Active(Component name, Set<String> ids, ItemStack icon, List<String> homes) {
         boolean home(String key) {
-            List<StoragePlan.Piece> pieces = plan.result().bins().get(key);
-            return pieces != null && pieces.stream().anyMatch(p -> p.group() == index);
+            return homes.contains(key);
         }
     }
 
@@ -79,14 +82,17 @@ public final class StorageHighlight {
             return null;
         }
         StorageScan.Plan plan = StorageScan.INSTANCE.plan(mc);
-        List<StorageGroups.Group> groups = plan.groups();
-        for (int i = 0; i < groups.size(); i++) {
-            StorageGroups.Group g = groups.get(i);
+        for (StorageGroups.Group g : plan.groups()) {
             if (g.id().equals(groupId)) {
-                Set<String> ids = new HashSet<>();
-                g.items().forEach(t -> ids.add(t.id()));
-                return new Active(g, i, ids, plan);
+                g.items().forEach(t -> seen.add(t.id()));
+                return new Active(g.name(), seen, g.items().isEmpty() ? new ItemStack(net.minecraft.world.item.Items.CHEST) : new ItemStack(g.items().get(0).item()),
+                    plan.homes(groupId));
             }
+        }
+        Component name = plan.names().get(groupId);
+        if (name != null && !seen.isEmpty()) { // All of it carried off: still show where it goes.
+            net.minecraft.world.item.Item item = BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(seen.iterator().next()));
+            return new Active(name, seen, new ItemStack(item), plan.homes(groupId));
         }
         return null; // The grouping changed under it, or the scan was cleared.
     }
@@ -198,8 +204,8 @@ public final class StorageHighlight {
             - (com.sputnikboi.slopmatica.build.ReplaceBlock.INSTANCE.enabled() ? 24 : 0)
             - (com.sputnikboi.slopmatica.build.RemovalMarks.INSTANCE.count() > 0 ? 24 : 0)
             - (com.sputnikboi.slopmatica.build.SelectionLock.active() ? 24 : 0);
-        String text = Component.translatable("slopmatica.storage.highlight.hud", a.group().name(), left).getString();
-        ItemStack icon = a.group().items().isEmpty() ? new ItemStack(net.minecraft.world.item.Items.CHEST) : new ItemStack(a.group().items().get(0).item());
+        String text = Component.translatable("slopmatica.storage.highlight.hud", a.name(), left).getString();
+        ItemStack icon = a.icon();
         int x = 4, w = 20 + mc.font.width(text) + 6;
         g.fill(x, y, x + w, y + 20, 0x90000000);
         g.item(icon, x + 2, y + 2);

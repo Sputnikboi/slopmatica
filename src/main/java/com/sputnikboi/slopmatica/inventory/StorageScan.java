@@ -58,17 +58,37 @@ public final class StorageScan {
         }
     }
 
-    /** The current storage plan: each marked container's label, and what didn't fit. */
-    public record Plan(Map<String, List<Component>> labels, List<StorageGroups.Group> groups, StoragePlan.Result result, List<Box> bins) {
+    /**
+     * The current storage plan: each marked container's label, and what didn't fit. outgrown: groups (indexes) that
+     * have grown past the room the layout gave them. homes: group id to the containers it's meant to go in (also for
+     * groups with nothing left in the scan, carried off mid-move); names: their names.
+     */
+    public record Plan(Map<String, List<Component>> labels, List<StorageGroups.Group> groups, StoragePlan.Result result, List<Box> bins,
+                       java.util.Set<Integer> outgrown, Map<String, List<String>> homes, Map<String, Component> names) {
+        public List<String> homes(String groupId) {
+            return homes.getOrDefault(groupId, List.of());
+        }
+    }
+
+    /** One group's place in the layout: part {@code part} of {@code parts} of group {@code group} (its id), named {@code name}. */
+    record Placed(String group, String name, int part, int parts) {
     }
 
     private static final String ENDER = "ender";
     private Map<String, Box> boxes = new LinkedHashMap<>();
     /** Item ids the player took out of the scan: left out of the totals and the plan. */
     private java.util.Set<String> removed = new java.util.LinkedHashSet<>();
+    /**
+     * Which group goes in which marked container, kept while items are moved about (taking things out of a chest
+     * mustn't reshuffle the whole plan mid-move). Null: work it out afresh; done after marking containers, changing
+     * the grouping or what's removed, or on Re-plan.
+     */
+    private @Nullable Map<String, List<Placed>> layout;
+    /** Containers the player left out of the scan (keys): never recorded, so not counted or planned for. */
+    private java.util.Set<String> excluded = new java.util.LinkedHashSet<>();
 
-    /** The saved file: the boxes, and the removed items. */
-    private record Saved(Map<String, Box> boxes, List<String> removed) {
+    /** The saved file: the boxes, the removed items, the layout, the excluded containers. */
+    private record Saved(Map<String, Box> boxes, List<String> removed, @Nullable Map<String, List<Placed>> layout, @Nullable List<String> excluded) {
     }
     private @Nullable Path loadedFile;
     private @Nullable String openKey;
@@ -130,8 +150,19 @@ public final class StorageScan {
         changed();
     }
 
-    /** Settings that change the plan (grouping, ender chest) were changed. */
+    /** Settings that change the plan (grouping, ender chest, marks, removed items) were changed: lay it out afresh. */
     public void changed() {
+        layout = null;
+        contentsChanged();
+    }
+
+    /** Work the layout out again from what's in storage now. */
+    public void replan() {
+        changed();
+    }
+
+    /** What's in a container changed: counts update, the layout stays. */
+    private void contentsChanged() {
         version++;
         save();
     }
@@ -153,6 +184,19 @@ public final class StorageScan {
         changed();
     }
 
+    public boolean isExcluded(String key) {
+        return excluded.contains(key);
+    }
+
+    /** Leaves a container out of the scan (forgetting what it held and unmarking it), or lets it back in. */
+    public void toggleExcluded(String key) {
+        if (!excluded.remove(key)) {
+            excluded.add(key);
+            boxes.remove(key);
+        }
+        changed();
+    }
+
     public boolean isStorage(@Nullable String key) {
         Box b = key == null ? null : boxes.get(key);
         return b != null && b.storage() > 0;
@@ -164,7 +208,7 @@ public final class StorageScan {
         if (b == null && key.equals(openKey) && openBox != null) {
             b = openBox;
         }
-        if (b == null) {
+        if (b == null || excluded.contains(key)) {
             return;
         }
         boxes.put(key, new Box(b.dim(), b.pos(), b.label(), b.slots(), b.items(), b.storage() > 0 ? 0 : System.currentTimeMillis()));
@@ -183,36 +227,131 @@ public final class StorageScan {
         List<StorageGroups.Group> groups = StorageGroups.groups(mc, StorageGroups.totals(all).stream().filter(t -> !removed.contains(t.id())).toList());
         List<Box> bins = all.stream().filter(b -> b.storage() > 0 && b.pos() != null && b.slots() > 0)
             .sorted(java.util.Comparator.comparingLong(Box::storage)).toList();
-        StoragePlan.Result result = StoragePlan.assign(groups.stream().map(StorageGroups.Group::stacks).toList(),
-            bins.stream().map(b -> new StoragePlan.Bin(b.key(), b.slots())).toList());
-        Map<String, List<Component>> labels = new LinkedHashMap<>();
-        result.bins().forEach((k, pieces) -> labels.put(k, pieces.stream().<Component>map(p -> p.parts() > 1
-            ? Component.empty().append(groups.get(p.group()).name()).append(" " + p.part() + "/" + p.parts())
-            : groups.get(p.group()).name()).toList()));
-        for (String k : result.spare()) {
-            labels.put(k, List.of(Component.translatable("slopmatica.storage.spare")));
+        boolean fresh = layout == null || !bins.stream().map(Box::key).collect(java.util.stream.Collectors.toSet()).containsAll(layout.keySet());
+        Map<String, List<Placed>> lay = fresh ? new LinkedHashMap<>() : layout;
+        if (fresh) {
+            place(groups, groups.stream().map(StorageGroups.Group::id).toList(), bins, lay);
+        } else {
+            // Groups new since the layout was made go in the containers it left spare.
+            java.util.Set<String> laid = new java.util.HashSet<>();
+            lay.values().forEach(l -> l.forEach(p -> laid.add(p.group())));
+            List<String> newIds = groups.stream().map(StorageGroups.Group::id).filter(id -> !laid.contains(id)).toList();
+            if (!newIds.isEmpty()) {
+                place(groups, newIds, bins.stream().filter(b -> !lay.containsKey(b.key())).toList(), lay);
+            }
         }
-        plan = new Plan(labels, groups, result, bins);
+        boolean layoutChanged = !lay.equals(layout);
+        layout = lay;
+        if (layoutChanged) {
+            save();
+        }
+
+        Map<String, Integer> index = new java.util.HashMap<>();
+        for (int i = 0; i < groups.size(); i++) {
+            index.put(groups.get(i).id(), i);
+        }
+        Map<String, Integer> slots = new java.util.HashMap<>();
+        bins.forEach(b -> slots.put(b.key(), b.slots()));
+        Map<String, List<StoragePlan.Piece>> pieces = new LinkedHashMap<>();
+        Map<String, List<Component>> labels = new LinkedHashMap<>();
+        Map<String, List<String>> homes = new LinkedHashMap<>();
+        Map<String, Component> names = new LinkedHashMap<>();
+        for (Box b : bins) {
+            List<Placed> here = lay.get(b.key());
+            if (here == null || here.isEmpty()) {
+                continue;
+            }
+            List<Component> label = new ArrayList<>();
+            for (Placed p : here) {
+                Integer g = index.get(p.group());
+                Component name = g != null ? groups.get(g).name() : Component.literal(p.name());
+                names.putIfAbsent(p.group(), name);
+                homes.computeIfAbsent(p.group(), k -> new ArrayList<>()).add(b.key());
+                label.add(p.parts() > 1 ? Component.empty().append(name).append(" " + p.part() + "/" + p.parts()) : name);
+                if (g != null) {
+                    pieces.computeIfAbsent(b.key(), k -> new ArrayList<>()).add(new StoragePlan.Piece(g, p.part(), p.parts()));
+                }
+            }
+            labels.put(b.key(), label);
+        }
+        List<Integer> unplaced = new ArrayList<>();
+        java.util.Set<Integer> outgrown = new java.util.HashSet<>();
+        for (int i = 0; i < groups.size(); i++) {
+            StorageGroups.Group g = groups.get(i);
+            List<String> where = homes.get(g.id());
+            if (where == null) {
+                unplaced.add(i);
+                continue;
+            }
+            // Its room: its containers, less what the other groups sharing them take.
+            int room = 0;
+            for (String k : where) {
+                room += slots.getOrDefault(k, 0);
+                for (Placed other : lay.get(k)) {
+                    Integer o = index.get(other.group());
+                    if (!other.group().equals(g.id()) && o != null) {
+                        room -= groups.get(o).stacks();
+                    }
+                }
+            }
+            if (g.stacks() > room) {
+                outgrown.add(i);
+            }
+        }
+        List<String> spare = new ArrayList<>();
+        for (Box b : bins) {
+            if (!labels.containsKey(b.key())) {
+                spare.add(b.key());
+                labels.put(b.key(), List.of(Component.translatable("slopmatica.storage.spare")));
+            }
+        }
+        plan = new Plan(labels, groups, new StoragePlan.Result(pieces, unplaced, spare), bins, outgrown, homes, names);
         planFor = key;
         return plan;
+    }
+
+    /** Shares the groups {@code ids} (in group order) out over {@code bins}, into the layout. */
+    private static void place(List<StorageGroups.Group> groups, List<String> ids, List<Box> bins, Map<String, List<Placed>> lay) {
+        List<StorageGroups.Group> todo = groups.stream().filter(g -> ids.contains(g.id())).toList();
+        StoragePlan.Result r = StoragePlan.assign(todo.stream().map(StorageGroups.Group::stacks).toList(),
+            bins.stream().map(b -> new StoragePlan.Bin(b.key(), b.slots())).toList());
+        r.bins().forEach((k, ps) -> ps.forEach(p -> lay.computeIfAbsent(k, x -> new ArrayList<>())
+            .add(new Placed(todo.get(p.group()).id(), todo.get(p.group()).name().getString(), p.part(), p.parts()))));
     }
 
     /** On a container screen: the Storage toggle (while scanning), and the planned label as its title. */
     private void decorate(Minecraft mc, AbstractContainerScreen<?> screen) {
         String key = openKey;
-        if (key == null || key.equals(ENDER) || !on()) {
+        if (key == null || key.equals(ENDER) || !on() || !ContainerSort.storage(screen.getMenu())) {
             return;
         }
         var acc = (com.sputnikboi.slopmatica.mixin.AbstractContainerScreenAccessor) screen;
         int x = acc.slopmatica$leftPos() + acc.slopmatica$imageWidth() - 72;
         int y = Math.max(0, acc.slopmatica$topPos() - 22);
-        net.minecraft.client.gui.components.Button button = net.minecraft.client.gui.components.Button.builder(markLabel(key), b -> {
+        net.minecraft.client.gui.components.Button mark = net.minecraft.client.gui.components.Button.builder(markLabel(key), b -> {
             toggleStorage(key);
             b.setMessage(markLabel(key));
             retitle(mc, screen, key);
         }).bounds(x, y, 72, 20).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("slopmatica.storage.mark.tooltip"))).build();
-        net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen).add(button);
+        mark.active = !isExcluded(key);
+        // Whether this container is in the scan, and the switch to leave it out (a personal chest, a farm's output...).
+        net.minecraft.client.gui.components.Button scan = net.minecraft.client.gui.components.Button.builder(scanLabel(key), b -> {
+            toggleExcluded(key); // Leaving it out forgets its record, storage mark and all.
+            b.setMessage(scanLabel(key));
+            mark.setMessage(markLabel(key));
+            mark.active = !isExcluded(key);
+            retitle(mc, screen, key);
+        }).bounds(x - 92, y, 88, 20).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("slopmatica.storage.scanned_here.tooltip"))).build();
+        var widgets = net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen);
+        widgets.add(scan);
+        widgets.add(mark);
         retitle(mc, screen, key);
+    }
+
+    private Component scanLabel(String key) {
+        return isExcluded(key)
+            ? Component.translatable("slopmatica.storage.not_scanned_here").withColor(0xFFA0A0A0)
+            : Component.translatable("slopmatica.storage.scanned_here").withColor(0xFF60E070);
     }
 
     private Component markLabel(String key) {
@@ -320,6 +459,9 @@ public final class StorageScan {
 
     /** While a scanned container is open, keep its record in step with what's in it. */
     private void tick(Minecraft mc) {
+        if (++ticks % 20 == 0) {
+            forgetBroken(mc);
+        }
         if (openKey == null || openBox == null) {
             return;
         }
@@ -338,15 +480,60 @@ public final class StorageScan {
             add(items, slot.getItem());
         }
         load(mc);
+        if (excluded.contains(openKey)) {
+            return;
+        }
         Box before = boxes.get(openKey);
         Box now = new Box(openBox.dim(), openBox.pos(), openBox.label(), slots, items, before == null ? 0 : before.storage());
         if (Objects.equals(before, now)) {
             return;
         }
         boxes.put(openKey, now);
-        changed();
+        if (now.storage() > 0 && (before == null || before.slots() != now.slots())) {
+            changed(); // A marked container just got its size (marked before its contents were first read): lay out again.
+        } else {
+            contentsChanged(); // The layout stays: new groups take spare room, outgrown ones are flagged.
+        }
         if (before == null && mc.player != null) {
             mc.player.sendOverlayMessage(Component.translatable("slopmatica.storage.scanned", boxes.size()));
+        }
+    }
+
+    private int ticks;
+
+    /**
+     * Forgets containers that aren't there any more (broken, or blown up): any scanned one in a loaded chunk of this
+     * dimension whose block no longer holds items. Its contents went with it, so it mustn't be counted or outlined.
+     */
+    private void forgetBroken(Minecraft mc) {
+        if (mc.level == null || loadedFile == null || boxes.isEmpty()) {
+            return;
+        }
+        String dim = mc.level.dimension().identifier().toString();
+        boolean bin = false;
+        List<String> gone = new ArrayList<>();
+        for (Map.Entry<String, Box> e : boxes.entrySet()) {
+            Box b = e.getValue();
+            if (b.pos() == null || !b.dim().equals(dim)) {
+                continue;
+            }
+            BlockPos pos = new BlockPos(b.pos().get(0), b.pos().get(1), b.pos().get(2));
+            if (!mc.level.hasChunk(pos.getX() >> 4, pos.getZ() >> 4)) {
+                continue; // Out of sight: can't tell.
+            }
+            if (!(mc.level.getBlockEntity(pos) instanceof net.minecraft.world.Container)) {
+                gone.add(e.getKey());
+                bin |= b.storage() > 0;
+            }
+        }
+        if (gone.isEmpty()) {
+            return;
+        }
+        gone.forEach(boxes::remove);
+        if (bin) {
+            changed(); // A marked container went: lay out again over the ones left.
+        } else {
+            contentsChanged();
         }
     }
 
@@ -381,6 +568,8 @@ public final class StorageScan {
         loadedFile = file;
         boxes = new LinkedHashMap<>();
         removed = new java.util.LinkedHashSet<>();
+        layout = null;
+        excluded = new java.util.LinkedHashSet<>();
         version++;
         if (file == null || !Files.isRegularFile(file)) {
             return;
@@ -394,6 +583,10 @@ public final class StorageScan {
                 }
                 if (saved.removed() != null) {
                     removed.addAll(saved.removed());
+                }
+                layout = saved.layout();
+                if (saved.excluded() != null) {
+                    excluded.addAll(saved.excluded());
                 }
             } else { // 0.51-0.53: just the boxes.
                 Map<String, Box> read = GSON.fromJson(json, new TypeToken<LinkedHashMap<String, Box>>() { }.getType());
@@ -414,7 +607,7 @@ public final class StorageScan {
         try {
             Files.createDirectories(file.getParent());
             Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(tmp, GSON.toJson(new Saved(boxes, List.copyOf(removed))));
+            Files.writeString(tmp, GSON.toJson(new Saved(boxes, List.copyOf(removed), layout, List.copyOf(excluded))));
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (Exception e) {
             LOGGER.warn("Couldn't save the storage scan {}", file, e);

@@ -125,6 +125,11 @@ public class StorageScanScreen extends Screen {
             minecraft.gui.setScreen(this);
             rebuildWidgets(); // Coming back only repositions: show what changed.
         }, Component.translatable("slopmatica.storage.clear.confirm"), Component.translatable("slopmatica.storage.clear.detail")))).width(130).build());
+        footer.addChild(Button.builder(Component.translatable("slopmatica.storage.replan"), b -> {
+            StorageScan.INSTANCE.replan();
+            keepScroll = true;
+            refresh();
+        }).tooltip(Tooltip.create(Component.translatable("slopmatica.storage.replan.tooltip"))).width(100).build());
         footer.addChild(Button.builder(CommonComponents.GUI_DONE, b -> onClose()).width(100).build());
 
         header.visitWidgets(this::addRenderableWidget);
@@ -161,6 +166,8 @@ public class StorageScanScreen extends Screen {
             planLine.setMessage(Component.translatable("slopmatica.storage.plan.none").withColor(DETAIL_COLOR));
         } else if (needMore > 0) {
             planLine.setMessage(Component.translatable("slopmatica.storage.plan.short", plan.bins().size(), needMore).withColor(0xFFFF8060));
+        } else if (!plan.outgrown().isEmpty()) {
+            planLine.setMessage(Component.translatable("slopmatica.storage.plan.outgrown", plan.bins().size(), plan.outgrown().size()).withColor(0xFFFF8060));
         } else {
             planLine.setMessage(Component.translatable("slopmatica.storage.plan.ok", plan.bins().size(), plan.result().spare().size()).withColor(0xFF60D070));
         }
@@ -169,7 +176,7 @@ public class StorageScanScreen extends Screen {
         List<Group> groups = plan.groups();
         for (int i = 0; i < groups.size(); i++) {
             Group g = groups.get(i);
-            rows.add(new HeaderRow(g, plan.bins().isEmpty() ? null : placed.getOrDefault(i, List.of())));
+            rows.add(new HeaderRow(g, plan.bins().isEmpty() ? null : placed.getOrDefault(i, List.of()), plan.outgrown().contains(i)));
             g.items().forEach(t -> rows.add(new ItemRow(t)));
         }
         if (!removed.isEmpty()) {
@@ -230,10 +237,13 @@ public class StorageScanScreen extends Screen {
         private final String detail;
         /** The marked containers it goes in (empty: no room), or null when nothing is marked. */
         private final @Nullable List<String> placed;
+        /** Grown past the room the layout gave it. */
+        private final boolean outgrown;
 
-        HeaderRow(Group group, @Nullable List<String> placed) {
+        HeaderRow(Group group, @Nullable List<String> placed, boolean outgrown) {
             this.group = group;
             this.placed = placed;
+            this.outgrown = outgrown;
             int stacks = group.stacks();
             int chests = (stacks + CHEST_SLOTS - 1) / CHEST_SLOTS;
             this.detail = Component.translatable("slopmatica.storage.group_detail",
@@ -247,7 +257,7 @@ public class StorageScanScreen extends Screen {
             int y = getContentYMiddle() - 4;
             boolean lit = StorageHighlight.INSTANCE.isOn(group.id());
             boolean onButton = hovered && mouseX >= getContentRight() - 14;
-            graphics.text(font, group.name(), getContentX() + 2, y, placed != null && placed.isEmpty() ? 0xFFFF8060 : GROUP_COLOR);
+            graphics.text(font, group.name(), getContentX() + 2, y, placed != null && placed.isEmpty() || outgrown ? 0xFFFF8060 : GROUP_COLOR);
             graphics.text(font, detail, getContentRight() - 18 - font.width(detail), y, DETAIL_COLOR);
             // Highlight toggle: lit while this group is picked out in the world.
             graphics.text(font, lit ? "◉" : "◎", getContentRight() - 11, y, lit ? StorageHighlight.SOURCE : onButton ? 0xFFFFFFFF : REMOVED_COLOR);
@@ -260,6 +270,9 @@ public class StorageScanScreen extends Screen {
                 if (placed != null) {
                     lines.add(Component.translatable(placed.isEmpty() ? "slopmatica.storage.goes.none" : "slopmatica.storage.goes"));
                     placed.forEach(w -> lines.add(Component.literal(w).withColor(DETAIL_COLOR)));
+                    if (outgrown) {
+                        lines.add(Component.translatable("slopmatica.storage.goes.outgrown").withColor(0xFFFF8060));
+                    }
                 }
                 lines.add(Component.translatable("slopmatica.storage.edit.rename_tip").withColor(0xFF70B0FF));
                 graphics.setTooltipForNextFrame(font, lines, Optional.empty(), mouseX, mouseY);
