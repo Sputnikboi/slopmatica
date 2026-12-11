@@ -279,7 +279,7 @@ public final class ReplaceBlock {
             // None left anywhere: say so once, with a ding, and flash the HUD box.
             outAt = ticks;
             SlopmaticaActions.actionBar(Component.translatable("slopmatica.replace.out", new ItemStack(item).getHoverName()).withColor(0xFFFF6060));
-            mc.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BELL, 1.0F));
+            mc.getSoundManager().play(com.sputnikboi.slopmatica.mc.Mc.uiSound(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BELL, 1.0F));
         }
     }
 

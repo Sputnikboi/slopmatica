@@ -16,6 +16,11 @@ public interface AbstractContainerScreenAccessor {
     @Accessor("imageWidth")
     int slopmatica$imageWidth();
 
+    //#if MC >= 26.4
+    //$ @org.spongepowered.asm.mixin.gen.Invoker("getHoveredSlot")
+    //$ net.minecraft.client.gui.components.inventory.@org.jspecify.annotations.Nullable SlotWidget slopmatica$hoveredSlotWidget();
+    //#else
     @Accessor("hoveredSlot")
     net.minecraft.world.inventory.@org.jspecify.annotations.Nullable Slot slopmatica$hoveredSlot();
+    //#endif
 }

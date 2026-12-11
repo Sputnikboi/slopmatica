@@ -1,7 +1,13 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version '1.15.5'
+    id 'net.fabricmc.fabric-loom' version '1.20.1'
     id 'java'
 }
+
+def mc = project.property('mc')
+def mcProps = new Properties()
+file("versions/${mc}.properties").withInputStream { mcProps.load(it) }
+mcProps.each { k, v -> project.ext.set(k, v) }
+def mcSrc = "src/mc/${mc}/java".toString()
 
 version = project.mod_version
 group = project.maven_group
@@ -21,8 +27,20 @@ dependencies {
 
 processResources {
     inputs.property "version", project.version
+    inputs.property "minecraft_range", project.minecraft_range
     filesMatching("fabric.mod.json") {
-        expand "version": project.version
+        expand "version": project.version, "minecraft_range": project.minecraft_range
+    }
+    // The shaders are written for 26.3+ (#include, explicit locations). 26.2 imports with
+    // #moj_import and links its shaders by name; blank lines keep the error line numbers right.
+    inputs.property "mc", mc
+    if (mc == '26.2') {
+        filesMatching("assets/*/shaders/**") {
+            filter { String line ->
+                line.startsWith('#extension GL_ARB_separate_shader_objects') ? '' :
+                    line.replace('#include <', '#moj_import <').replaceAll(/layout\(location = \d+\) /, '').replace('gl_VertexIndex', 'gl_VertexID')
+            }
+        }
     }
 }
 
@@ -31,19 +49,165 @@ processResources {
 // includes them; the local-only edition compiles src/main with src/local's stand-in instead,
 // so it doesn't contain the online code at all. -PlocalEdition runs the dev client as the
 // local edition.
-sourceSets {
-    main {
-        java {
-            srcDir project.hasProperty('localEdition') ? 'src/local/java' : 'src/online/java'
+// Several Minecraft versions from one source tree. The files on disk are the 26.3 code (BASE_MC), so the IDE
+// and a plain 26.3 build see ordinary Java. For any other -Pmc the sources are first copied through
+// McPreprocessor into build/generated/mc/<mc>/ (line numbers stay the same):
+//   //#if MC >= 26.4      blocks pick code per version; lines of a branch that isn't 26.3's are kept
+//   //$ code();           commented with "//$ " on disk and uncommented for the versions they belong to.
+//   //#elseif MC < 26.3 / //#else / //#endif
+//   versions/<mc>.replace  "old -> new" text replacements (classes that only moved package), or
+//                          "regex old -> new" for Java regex ones. Keep replacements on one line.
+//   src/mc/<mc>/java       per-version helpers (package mc: same class and methods in every version), and
+//                          whole files that replace the shared file at the same path for that version.
+def BASE_MC = '26.3'
+
+class McPreprocessor {
+    static int[] parse(String v) { v.tokenize('.').collect { it as int } as int[] }
+    static int cmp(String a, String b) {
+        def x = parse(a), y = parse(b)
+        for (int i = 0; i < Math.max(x.length, y.length); i++) {
+            int p = i < x.length ? x[i] : 0, q = i < y.length ? y[i] : 0
+            if (p != q) return p <=> q
+        }
+        return 0
+    }
+    static boolean test(String cond, String mc, String where) {
+        def m = cond.trim() =~ /^MC\s*(>=|<=|==|!=|>|<)\s*([0-9.]+)$/
+        if (!m.matches()) throw new GradleException("$where: can't read condition '$cond'")
+        int c = cmp(mc, m.group(2))
+        switch (m.group(1)) {
+            case '>=': return c >= 0; case '<=': return c <= 0; case '>': return c > 0
+            case '<': return c < 0; case '==': return c == 0; default: return c != 0
+        }
+    }
+    static String process(String text, String mc, String where) {
+        def out = []
+        def stack = [] // [taken, active]
+        int n = 0
+        for (String line : text.split('\n', -1)) {
+            n++
+            def t = line.trim()
+            def at = "$where:$n"
+            if (t.startsWith('//#if ')) {
+                boolean on = test(t.substring(6), mc, at); stack << [on, on]
+            } else if (t.startsWith('//#elseif ')) {
+                if (!stack) throw new GradleException("$at: //#elseif without //#if")
+                def b = stack[-1]; boolean on = !b[0] && test(t.substring(10), mc, at); b[1] = on; b[0] = b[0] || on
+            } else if (t == '//#else') {
+                if (!stack) throw new GradleException("$at: //#else without //#if")
+                def b = stack[-1]; b[1] = !b[0]; b[0] = true
+            } else if (t == '//#endif') {
+                if (!stack) throw new GradleException("$at: //#endif without //#if")
+                stack.removeLast()
+            } else if (stack) {
+                boolean active = stack.every { it[1] }
+                def m = line =~ /^(\s*)\/\/\$ ?(.*)$/
+                if (active && m.matches()) line = m.group(1) + m.group(2)
+                else if (!active && !m.matches() && t) {
+                    def ind = (line =~ /^\s*/)[0]
+                    line = ind + '//$ ' + line.substring(ind.length())
+                }
+            }
+            out << line
+        }
+        if (stack) throw new GradleException("$where: //#if without //#endif")
+        return out.join('\n')
+    }
+}
+
+def readReplacements = { String version ->
+    def f = file("versions/${version}.replace")
+    if (!f.exists()) return []
+    f.readLines().findAll { it.trim() && !it.trim().startsWith('#') }.collect { l ->
+        boolean regex = l.startsWith('regex ')
+        if (regex) l = l.substring(6)
+        def i = l.indexOf(' -> ')
+        if (i < 0) throw new GradleException("versions/${version}.replace: no ' -> ' in: $l")
+        def from = l.substring(0, i).trim(), to = l.substring(i + 4).trim()
+        regex ? { String t -> t.replaceAll(from, to) } : { String t -> t.replace(from, to) }
+    }
+}
+
+def preprocessInto = { List<String> roots, File dest ->
+    def replacements = readReplacements(mc)
+    project.delete(dest)
+    roots.each { root ->
+        def base = file(root)
+        if (!base.exists()) return
+        boolean overlay = root == mcSrc
+        base.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+            def rel = base.toPath().relativize(f.toPath()).toString()
+            def target = new File(dest, rel)
+            target.parentFile.mkdirs()
+            def text = f.getText('UTF-8')
+            if (!overlay && f.name.endsWith('.java')) {
+                text = McPreprocessor.process(text, mc, "$root/$rel")
+                replacements.each { r -> text = r(text) }
+            }
+            target.setText(text, 'UTF-8')
         }
     }
 }
+
+def editionRoots = { String edition -> ['src/main/java', "src/${edition}/java".toString(), mcSrc] }
+def mainEdition = project.hasProperty('localEdition') ? 'local' : 'online'
+def generatedMain = layout.buildDirectory.dir("generated/mc/${mc}/main").get().asFile
+def generatedLocal = layout.buildDirectory.dir("generated/mc/${mc}/local").get().asFile
+def preprocessed = mc != BASE_MC
+
+tasks.register('preprocessMain') {
+    inputs.files(editionRoots(mainEdition).collect { fileTree(it) })
+    inputs.files(fileTree('versions'))
+    outputs.dir(generatedMain)
+    onlyIf { preprocessed }
+    doLast { preprocessInto(editionRoots(mainEdition), generatedMain) }
+}
+tasks.register('preprocessLocal') {
+    inputs.files(editionRoots('local').collect { fileTree(it) })
+    inputs.files(fileTree('versions'))
+    outputs.dir(generatedLocal)
+    onlyIf { preprocessed }
+    doLast { preprocessInto(editionRoots('local'), generatedLocal) }
+}
+
+// The files on disk must already be the 26.3 code: running the preprocessor for 26.3 changes nothing.
+tasks.register('checkBaseSources') {
+    description = 'Fails if a //#if block in the sources is not commented the 26.3 way.'
+    inputs.files(fileTree('src').matching { include '**/*.java' })
+    doLast {
+        def bad = []
+        ['src/main/java', 'src/online/java', 'src/local/java', 'src/test/java'].each { root ->
+            fileTree(root).matching { include '**/*.java' }.each { f ->
+                def text = f.getText('UTF-8')
+                if (text.contains('//#') && McPreprocessor.process(text, BASE_MC, f.path) != text) bad << f.path
+            }
+        }
+        if (bad) throw new GradleException("These files aren't in their 26.3 form (inactive branches need '//\$ '):\n" + bad.join('\n'))
+    }
+}
+tasks.named('check') { dependsOn 'checkBaseSources' }
+
+sourceSets {
+    main {
+        java {
+            if (preprocessed) {
+                srcDirs = [generatedMain]
+            } else {
+                srcDir "src/${mainEdition}/java"
+                srcDir mcSrc
+            }
+        }
+    }
+}
+tasks.named('compileJava') { dependsOn 'preprocessMain' }
+tasks.matching { it.name == 'sourcesJar' }.configureEach { dependsOn 'preprocessMain' }
 
 def localClasses = layout.buildDirectory.dir('classes/java/local')
 
 tasks.register('compileLocalJava', JavaCompile) {
     description = 'Compiles the local-only edition (no online code).'
-    source = files('src/main/java', 'src/local/java')
+    dependsOn 'preprocessLocal'
+    source = preprocessed ? files(generatedLocal) : files('src/main/java', 'src/local/java', mcSrc)
     classpath = sourceSets.main.compileClasspath
     destinationDirectory = localClasses
     options.release = 25
@@ -82,12 +246,18 @@ tasks.register('localJar', Jar) {
     }
 }
 
+// Jars are named for the Minecraft they run on: slopmatica-<version>+<mc>.jar.
+tasks.withType(Jar).configureEach {
+    archiveVersion = "${project.mod_version}+${mc}"
+}
+
 tasks.named('build') {
     dependsOn 'localJar'
 }
 
 tasks.withType(JavaCompile).configureEach {
     it.options.release = 25
+    it.options.compilerArgs += ['-Xmaxerrs', '5000']
 }
 
 java {
@@ -109,10 +279,12 @@ test {
 
 loom {
     runs {
+        // Other versions get their own folders, so a newer game never upgrades the 26.3 test world.
         server {
-            runDir "run-server"
+            runDir(mc == BASE_MC ? "run-server" : "run-server-${mc}")
         }
         client {
+            runDir(mc == BASE_MC ? "run" : "run-${mc}")
             // Headless testing: ./gradlew runClient -PdevScript=/abs/path/script.txt
             if (project.hasProperty('devScript')) {
                 vmArg "-Dslopmatica.dev.script=${project.property('devScript')}"

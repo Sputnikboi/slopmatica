@@ -26,8 +26,13 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
+//#if MC >= 26.3
 import net.minecraft.client.renderer.texture.UvMapping;
 import net.minecraft.client.resources.model.geometry.ItemQuads;
+//#else
+//$ import net.minecraft.client.resources.model.geometry.BakedQuad;
+//$ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+//#endif
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
@@ -78,6 +83,7 @@ final class GhostSubmitCollector implements SubmitNodeCollector {
         return new GhostSubmitCollector(root, root.order(order), opacity);
     }
 
+    //#if MC >= 26.3
     @Override
     public <S> void submitModel(Model<? super S> model, S state, PoseStack poseStack, RenderType renderType, int lightCoords, int overlayCoords,
         int tintedColor, @Nullable UvMapping uvMapping, int outlineColor) {
@@ -86,6 +92,16 @@ final class GhostSubmitCollector implements SubmitNodeCollector {
             target.submitModel(model, state, poseStack, ghost, lightCoords, overlayCoords, ARGB.multiplyAlpha(tintedColor, opacity), uvMapping, 0);
         }
     }
+    //#else
+    //$ @Override
+    //$ public <S> void submitModel(Model<? super S> model, S state, PoseStack poseStack, RenderType renderType, int lightCoords, int overlayCoords,
+    //$     int tintedColor, @Nullable TextureAtlasSprite sprite, int outlineColor, ModelFeatureRenderer.@Nullable CrumblingOverlay crumblingOverlay) {
+    //$     RenderType ghost = translucentFor(renderType);
+    //$     if (ghost != null) {
+    //$         target.submitModel(model, state, poseStack, ghost, lightCoords, overlayCoords, ARGB.multiplyAlpha(tintedColor, opacity), sprite, 0, null);
+    //$     }
+    //$ }
+    //#endif
 
     @Override
     public void submitBlockModel(PoseStack poseStack, RenderType renderType, List<BlockStateModelPart> parts, int[] tintLayers, int lightCoords,
@@ -112,9 +128,11 @@ final class GhostSubmitCollector implements SubmitNodeCollector {
         target.submitText(poseStack, x, y, string, dropShadow, displayMode, lightCoords, ARGB.multiplyAlpha(color, opacity), backgroundColor, outlineColor);
     }
 
+    //#if MC >= 26.3
     @Override
     public void submitTextBackground(PoseStack poseStack, float x0, float y0, float x1, float y1, int color, Font.DisplayMode displayMode, int lightCoords) {
     }
+    //#endif
 
     @Override
     public void submitFlame(PoseStack poseStack, EntityRenderState renderState, Quaternionf rotation) {
@@ -124,17 +142,23 @@ final class GhostSubmitCollector implements SubmitNodeCollector {
     public void submitLeash(PoseStack poseStack, EntityRenderState.LeashState leashState) {
     }
 
+    //#if MC >= 26.3
     @Override
     public <S> void submitCrumblingOverlay(Model<? super S> model, S state, PoseStack poseStack, RenderType renderType, int lightCoords, int overlayCoords,
         int tintedColor, ModelFeatureRenderer.CrumblingOverlay crumblingOverlay) {
     }
+    //#endif
 
     @Override
     public void submitMovingBlock(PoseStack poseStack, MovingBlockRenderState movingBlockRenderState, int outlineColor) {
     }
 
     @Override
+    //#if MC >= 26.3
     public void submitBreakingBlockModel(PoseStack poseStack, List<BlockStateModelPart> parts, int progress, boolean isBlockTranslucent) {
+    //#else
+    //$ public void submitBreakingBlockModel(PoseStack poseStack, List<BlockStateModelPart> parts, int progress) {
+    //#endif
     }
 
     @Override
@@ -143,7 +167,11 @@ final class GhostSubmitCollector implements SubmitNodeCollector {
 
     @Override
     public void submitItem(PoseStack poseStack, ItemDisplayContext displayContext, int lightCoords, int overlayCoords, int outlineColor, int[] tintLayers,
+        //#if MC >= 26.3
         ItemQuads quads, ItemStackRenderState.FoilType foilType) {
+        //#else
+        //$ List<BakedQuad> quads, ItemStackRenderState.FoilType foilType) {
+        //#endif
     }
 
     @Override

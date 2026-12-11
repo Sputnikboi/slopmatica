@@ -1,0 +1,37 @@
+# 26.2 is the step before 26.3. "old -> new" turns the 26.3 code on disk into 26.2 code, applied as plain text.
+
+# 26.3 moved the GPU API from com.mojang.blaze3d to com.mojang.renderpearl.api.
+com.mojang.renderpearl.api.buffers. -> com.mojang.blaze3d.buffers.
+com.mojang.renderpearl.api.commands.RenderPass -> com.mojang.blaze3d.systems.RenderPass
+com.mojang.renderpearl.api.device.GpuDevice -> com.mojang.blaze3d.systems.GpuDevice
+com.mojang.renderpearl.api.GpuFormat -> com.mojang.blaze3d.GpuFormat
+com.mojang.renderpearl.api.pipeline.CompareOp -> com.mojang.blaze3d.platform.CompareOp
+com.mojang.renderpearl.api.pipeline.PrimitiveTopology -> com.mojang.blaze3d.PrimitiveTopology
+com.mojang.renderpearl.api.pipeline. -> com.mojang.blaze3d.pipeline.
+com.mojang.renderpearl.api.textures. -> com.mojang.blaze3d.textures.
+
+# 26.2 still talks GLFW: keyboard keys are "keysyms", and key state needs the window.
+InputConstants.Type.KEYBOARD -> InputConstants.Type.KEYSYM
+regex InputConstants\.isKeyDown\( -> InputConstants.isKeyDown(net.minecraft.client.Minecraft.getInstance().getWindow(), 
+
+# 26.3 gave Blaze3D the platform helpers that lived on Util.
+import com.mojang.blaze3d.Blaze3D; -> import net.minecraft.util.Util;
+Blaze3D.openUri( -> Util.getPlatform().openUri(
+Blaze3D.openPath( -> Util.getPlatform().openPath(
+
+bundle.itemCopies() -> bundle.itemCopyStream()
+
+# 26.2 has no block tags for saplings or ores.
+s.is(BlockTags.SAPLINGS) -> s.is(net.minecraft.tags.BlockItemTags.SAPLINGS.block())
+s.is(BlockTags.ORES) -> (s.is(BlockTags.GOLD_ORES) || s.is(BlockTags.IRON_ORES) || s.is(BlockTags.COPPER_ORES) || s.is(net.minecraft.tags.BlockItemTags.COAL_ORES.block()) || s.is(net.minecraft.tags.BlockItemTags.DIAMOND_ORES.block()) || s.is(net.minecraft.tags.BlockItemTags.EMERALD_ORES.block()) || s.is(net.minecraft.tags.BlockItemTags.LAPIS_ORES.block()) || s.is(net.minecraft.tags.BlockItemTags.REDSTONE_ORES.block()) || s.is(net.minecraft.world.level.block.Blocks.NETHER_QUARTZ_ORE))
+
+# 26.3 renamed DynamicUniforms, split texture binding out of setUniform, and compiles pipelines per pass.
+DynamicGpuData -> DynamicUniforms
+regex pass\.setUniform\(("Sampler\d") -> pass.bindTexture($1
+pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline)); -> pass.setPipeline(pipeline);
+frame.lineIndices().getBuffer() -> frame.lineIndices().getBuffer(frame.lineCount())
+frame.quadIndices().getBuffer() -> frame.quadIndices().getBuffer(frame.quadCount())
+
+# The dev harness drives vanilla's input handlers, whose entry points are private in 26.2.
+mc.mouseHandler.onScroll( -> com.sputnikboi.slopmatica.mc.Mc.devScroll(mc.mouseHandler, 
+mc.keyboardHandler.keyPress( -> com.sputnikboi.slopmatica.mc.Mc.devKeyPress(mc.keyboardHandler, 

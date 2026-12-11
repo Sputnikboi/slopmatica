@@ -19,7 +19,7 @@
   ],
   "depends": {
     "fabricloader": ">=0.19.5",
-    "minecraft": ">=26.3",
+    "minecraft": "${minecraft_range}",
     "fabric-api": "*"
   },
   "icon": "assets/slopmatica/icon.png",

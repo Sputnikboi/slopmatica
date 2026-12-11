@@ -13,7 +13,6 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -117,7 +116,7 @@ public class ColorPickerScreen extends Screen {
                 image.setPixel(x, y, 0xFF000000 | Mth.hsvToRgb(h, dist, 1.0F));
             }
         }
-        minecraft.getTextureManager().register(WHEEL, new DynamicTexture(() -> "Slopmatica colour wheel", image));
+        com.sputnikboi.slopmatica.mc.McTextures.register(WHEEL, () -> "Slopmatica colour wheel", image);
         wheelRegistered = true;
     }
 

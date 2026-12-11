@@ -173,7 +173,7 @@ public class SlopmaticaMenuScreen extends Screen {
         int right = width - 6;
         String update = Online.updateVersion();
         if (updateButton != null) {
-            updateButton.visible = update != null;
+            com.sputnikboi.slopmatica.mc.Mc.setVisible(updateButton, update != null);
             updateButton.active = update != null && !Online.updatePending();
             updateButton.setTooltip(update == null ? null : Tooltip.create(Component.translatable(
                 Online.updatePending() ? "slopmatica.menu.update_pending" : "slopmatica.menu.update", update)));

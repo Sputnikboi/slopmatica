@@ -503,7 +503,7 @@ public class PlacementViewScreen extends Screen {
             graphics.fill(b.getX() + 2, b.getY() + b.getHeight() - 2, b.getX() + b.getWidth() - 2, b.getY() + b.getHeight(), SlopmaticaActions.ACCENT);
         }
         icons.forEach((b, icon) -> {
-            int color = chosen.contains(b) ? 0xFFFFFF55 : b.isHoveredOrFocused() ? 0xFFFFFFFF : 0xFFD0D0D0;
+            int color = chosen.contains(b) ? 0xFFFFFF55 : (b.isHovered() || b.isFocused()) ? 0xFFFFFFFF : 0xFFD0D0D0;
             // Centred on the pixels it has (some icons leave a blank row or column), to the half pixel.
             int minC = Integer.MAX_VALUE, maxC = -1, minR = Integer.MAX_VALUE, maxR = -1;
             for (int r = 0; r < icon.length; r++) {

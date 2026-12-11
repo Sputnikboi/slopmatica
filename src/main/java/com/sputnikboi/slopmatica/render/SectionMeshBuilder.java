@@ -165,7 +165,7 @@ final class SectionMeshBuilder {
         // No ambient occlusion: ghosts are lit flat, which keeps the vanilla look without dark seams.
         ModelBlockRenderer blockRenderer = new ModelBlockRenderer(false, true, in.blockColors());
         FluidRenderer fluidRenderer = new FluidRenderer(in.fluidModels());
-        BlockQuadOutput quadOutput = ghosts::putBlockBakedQuad;
+        BlockQuadOutput quadOutput = (qx, qy, qz, quad, instance) -> com.sputnikboi.slopmatica.mc.McQuads.putBlockQuad(ghosts, qx, qy, qz, quad, instance);
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         List<SpecialGhost> specials = new ArrayList<>();
 
@@ -182,7 +182,7 @@ final class SectionMeshBuilder {
                     if (st == BlockStatus.MISSING) {
                         FluidState fluid = want.getFluidState();
                         if (!fluid.isEmpty()) {
-                            fluidRenderer.tesselate(fluidView, pos, layer -> ghosts, want, fluid);
+                            fluidRenderer.tesselate(fluidView, pos, com.sputnikboi.slopmatica.mc.McQuads.fluidOutput(layer -> ghosts), want, fluid);
                         }
                         if (want.getRenderShape() == RenderShape.MODEL) {
                             blockRenderer.tesselateBlock(quadOutput, x - 1, y - 1, z - 1, view, pos, want, in.blockModels().get(want), want.getSeed(pos));

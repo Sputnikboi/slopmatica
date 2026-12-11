@@ -58,7 +58,12 @@ public final class ContainerSort {
         if (!menu.getCarried().isEmpty()) {
             return false; // Holding something: the clicks would drop it somewhere.
         }
+        //#if MC >= 26.4
+        //$ var hoveredWidget = ((AbstractContainerScreenAccessor) screen).slopmatica$hoveredSlotWidget();
+        //$ Slot hovered = hoveredWidget == null ? null : hoveredWidget.slot();
+        //#else
         Slot hovered = ((AbstractContainerScreenAccessor) screen).slopmatica$hoveredSlot();
+        //#endif
         if (hovered != null && hovered.hasItem() && mc.player.isCreative()) {
             return false; // Creative's middle click copies the item.
         }

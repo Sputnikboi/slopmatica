@@ -236,7 +236,7 @@ public final class PlacementView {
     /** Mouse look, called instead of turning the player. Same feel as {@code Entity.turn}. */
     public void turn(double dx, double dy) {
         yRot += (float) dx * 0.15F;
-        xRot = Mth.clamp(xRot + (float) dy * 0.15F, -90.0F, 90.0F);
+        xRot = Math.clamp(xRot + (float) dy * 0.15F, -90.0F, 90.0F);
     }
 
     public Vec3 position(float partialTicks) {

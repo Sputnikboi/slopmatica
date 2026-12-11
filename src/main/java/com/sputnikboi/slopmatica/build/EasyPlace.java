@@ -188,9 +188,7 @@ public final class EasyPlace {
         }
         BlockHitResult hit = new BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos).add(0, 0.5, 0), Direction.UP, pos, false);
         InteractionResult result = mc.gameMode.useItemOn(player, InteractionHand.MAIN_HAND, hit);
-        if (result instanceof InteractionResult.Success success && success.swingSource() == InteractionResult.SwingSource.PREDICTED) {
-            player.swing(InteractionHand.MAIN_HAND, player.getMainHandItem().getInteractAnimation(), false);
-        }
+        com.sputnikboi.slopmatica.mc.Mc.swingAfterUse(player, InteractionHand.MAIN_HAND, player.getMainHandItem(), result);
         return null;
     }
 
@@ -265,9 +263,7 @@ public final class EasyPlace {
             look(mc, player, yaw, pitch);
         }
         // As vanilla's right click: swing the arm when the client predicted the placement.
-        if (result instanceof InteractionResult.Success success && success.swingSource() == InteractionResult.SwingSource.PREDICTED) {
-            player.swing(InteractionHand.MAIN_HAND, player.getMainHandItem().getInteractAnimation(), false);
-        }
+        com.sputnikboi.slopmatica.mc.Mc.swingAfterUse(player, InteractionHand.MAIN_HAND, player.getMainHandItem(), result);
         return null;
     }
 
@@ -297,9 +293,7 @@ public final class EasyPlace {
         if (turn) {
             look(mc, player, yaw, pitch);
         }
-        if (result instanceof InteractionResult.Success success && success.swingSource() == InteractionResult.SwingSource.PREDICTED) {
-            player.swing(InteractionHand.OFF_HAND, stack.getInteractAnimation(), false);
-        }
+        com.sputnikboi.slopmatica.mc.Mc.swingAfterUse(player, InteractionHand.OFF_HAND, stack, result);
         return result.consumesAction();
     }
 
@@ -579,7 +573,7 @@ public final class EasyPlace {
      * after Use Tools gets copper to the right stage, the next click would scrape it further.
      */
     private static boolean refuseToolUse(ClientLevel level, ItemStack held, BlockPos pos, List<Placement.Transform> transforms) {
-        if (!SlopmaticaConfig.get().easyPlaceTools || !(held.is(net.minecraft.world.item.Items.HONEYCOMB) || held.has(net.minecraft.core.component.DataComponents.BLOCK_TRANSFORMER))) {
+        if (!SlopmaticaConfig.get().easyPlaceTools || !(held.is(net.minecraft.world.item.Items.HONEYCOMB) || com.sputnikboi.slopmatica.mc.Mc.isBlockTool(held))) {
             return false;
         }
         BlockState want = SchematicRaycast.wantedAt(transforms, pos.getX(), pos.getY(), pos.getZ());

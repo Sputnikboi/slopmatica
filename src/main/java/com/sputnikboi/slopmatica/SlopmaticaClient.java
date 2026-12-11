@@ -105,6 +105,24 @@ public final class SlopmaticaClient implements ClientModInitializer {
                 com.sputnikboi.slopmatica.quick.ActionWheel.INSTANCE.extract(graphics, Minecraft.getInstance());
             }
         });
+        //#if MC >= 26.4
+        //$ HudElementRegistry.replaceElement(net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.HOTBAR, hotbar -> new net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement() {
+        //$     @Override
+        //$     public void update(net.minecraft.client.DeltaTracker delta) {
+        //$         hotbar.update(delta);
+        //$     }
+        //$
+        //$     @Override
+        //$     public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor graphics) {
+        //$         Minecraft mc = Minecraft.getInstance();
+        //$         if (com.sputnikboi.slopmatica.quick.QuickMenu.INSTANCE.isOpen() && mc.player != null) {
+        //$             com.sputnikboi.slopmatica.quick.QuickMenu.INSTANCE.extractHotbar(graphics, mc);
+        //$         } else {
+        //$             hotbar.extractRenderState(graphics);
+        //$         }
+        //$     }
+        //$ });
+        //#else
         HudElementRegistry.replaceElement(net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.HOTBAR, hotbar -> (graphics, delta) -> {
             Minecraft mc = Minecraft.getInstance();
             if (com.sputnikboi.slopmatica.quick.QuickMenu.INSTANCE.isOpen() && mc.player != null) {
@@ -113,6 +131,7 @@ public final class SlopmaticaClient implements ClientModInitializer {
                 hotbar.extractRenderState(graphics, delta);
             }
         });
+        //#endif
 // Syncing, profiles and usage reports (none of it in the local-only edition).
         com.sputnikboi.slopmatica.online.Online.register();
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("slopmatica", "dev_overlay"), (graphics, delta) -> com.sputnikboi.slopmatica.dev.StressTest.INSTANCE.extractHud(graphics));

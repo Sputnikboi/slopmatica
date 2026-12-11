@@ -123,11 +123,11 @@ public final class DevHarness {
             } else if (step.startsWith("key ") && mc.gui.screen() != null) {
                 // 26.3 key events carry the SDL scancode and the SDL keycode; focus navigation reads the keycode.
                 KeyEvent event = switch (step.substring(4).trim()) {
-                    case "tab" -> new KeyEvent(InputConstants.KEY_TAB, 9, 0);
-                    case "down" -> new KeyEvent(InputConstants.KEY_DOWN, 0x40000051, 0);
-                    case "esc" -> new KeyEvent(InputConstants.KEY_ESCAPE, 27, 0);
-                    case "1", "2", "3", "4", "5" -> new KeyEvent(InputConstants.KEY_1 + Integer.parseInt(step.substring(4).trim()) - 1, 0, 0);
-                    default -> new KeyEvent(InputConstants.KEY_RETURN, 13, 0);
+                    case "tab" -> com.sputnikboi.slopmatica.mc.Mc.keyEvent(InputConstants.KEY_TAB, 9, 0);
+                    case "down" -> com.sputnikboi.slopmatica.mc.Mc.keyEvent(InputConstants.KEY_DOWN, 0x40000051, 0);
+                    case "esc" -> com.sputnikboi.slopmatica.mc.Mc.keyEvent(InputConstants.KEY_ESCAPE, 27, 0);
+                    case "1", "2", "3", "4", "5" -> com.sputnikboi.slopmatica.mc.Mc.keyEvent(InputConstants.KEY_1 + Integer.parseInt(step.substring(4).trim()) - 1, 0, 0);
+                    default -> com.sputnikboi.slopmatica.mc.Mc.keyEvent(InputConstants.KEY_RETURN, 13, 0);
                 };
                 boolean handled = mc.gui.screen().keyPressed(event);
                 LOGGER.info("dev key {} handled={} focus={}", step, handled, mc.gui.screen() == null ? null : mc.gui.screen().getFocused());
@@ -149,7 +149,7 @@ public final class DevHarness {
             } else if (step.startsWith("click ") && mc.gui.screen() != null) {
                 // click <x> <y> [right] in GUI coordinates, left button unless "right".
                 String[] parts = step.split(" ");
-                int button = parts.length > 3 && parts[3].equals("right") ? InputConstants.MOUSE_BUTTON_RIGHT : 1; // SDL numbering: 1 is the left button.
+                int button = parts.length > 3 && parts[3].equals("right") ? InputConstants.MOUSE_BUTTON_RIGHT : InputConstants.MOUSE_BUTTON_LEFT;
                 var event = new net.minecraft.client.input.MouseButtonEvent(Double.parseDouble(parts[1]), Double.parseDouble(parts[2]),
                     new net.minecraft.client.input.MouseButtonInfo(button, 0));
                 Screen screen = mc.gui.screen();
@@ -162,7 +162,7 @@ public final class DevHarness {
                 // drag <x1> <y1> <x2> <y2>: press, move in ten steps, release (left button).
                 String[] parts = step.split(" ");
                 double x1 = Double.parseDouble(parts[1]), y1 = Double.parseDouble(parts[2]), x2 = Double.parseDouble(parts[3]), y2 = Double.parseDouble(parts[4]);
-                var info = new net.minecraft.client.input.MouseButtonInfo(1, 0);
+                var info = new net.minecraft.client.input.MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0);
                 Screen screen = mc.gui.screen();
                 screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(x1, y1, info), false);
                 for (int i = 1; i <= 10; i++) {
@@ -179,7 +179,7 @@ public final class DevHarness {
                 double[] b = view.project(mc, new net.minecraft.world.phys.Vec3(Double.parseDouble(parts[4]), Double.parseDouble(parts[5]), Double.parseDouble(parts[6])), screen.width, screen.height);
                 LOGGER.info("dev dragworld {} -> {}", a == null ? null : java.util.Arrays.toString(a), b == null ? null : java.util.Arrays.toString(b));
                 if (a != null && b != null) {
-                    var info = new net.minecraft.client.input.MouseButtonInfo(1, 0);
+                    var info = new net.minecraft.client.input.MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0);
                     screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(a[0], a[1], info), false);
                     for (int i = 1; i <= 10; i++) {
                         screen.mouseDragged(new net.minecraft.client.input.MouseButtonEvent(a[0] + (b[0] - a[0]) * i / 10, a[1] + (b[1] - a[1]) * i / 10, info), 0, 0);
@@ -228,7 +228,7 @@ public final class DevHarness {
                 // realkey <key code>: press and release through the game's own keyboard handler (other mods' hooks run)
                 String k = step.substring(8).trim();
                 int code = k.matches("-?\\d+") ? Integer.parseInt(k) : InputConstants.getKey("key.keyboard." + k).getValue();
-                var event = new KeyEvent(code, 0, 0);
+                var event = com.sputnikboi.slopmatica.mc.Mc.keyEvent(code, 0, 0);
                 long window = mc.getWindow().handle();
                 mc.keyboardHandler.keyPress(window, 1, event);
                 mc.keyboardHandler.keyPress(window, 0, event);

@@ -23,7 +23,9 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
+//#if MC >= 26.3
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
+//#endif
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
@@ -79,6 +81,10 @@ public final class StructureExport {
     }
 
     private static boolean export(ServerLevel level, Holder.Reference<Structure> holder, BlockPos at, Path out) {
+        //#if MC != 26.3
+        //$ LOGGER.warn("export {}: structure export isn't available on this Minecraft version", holder.key().identifier().getPath());
+        //$ return false;
+        //#else
         String id = holder.key().identifier().getPath();
         ChunkGenerator generator = level.getChunkSource().getGenerator();
         RandomState randomState = level.getChunkSource().randomState();
@@ -117,6 +123,7 @@ public final class StructureExport {
         }
         LOGGER.info("exported {} ({} x {} x {}) to {}", id, box.getXSpan(), box.getYSpan(), box.getZSpan(), file);
         return true;
+        //#endif
     }
 
     /** Air at or above the original surface that the structure didn't place: open sky, not part of it. */

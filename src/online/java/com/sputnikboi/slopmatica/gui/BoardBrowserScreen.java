@@ -22,7 +22,6 @@ import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -210,7 +209,7 @@ public class BoardBrowserScreen extends Screen {
             }
             try {
                 NativeImage image = NativeImage.read(bytes);
-                minecraft.getTextureManager().register(id, new DynamicTexture(() -> "Board icon " + postId, image));
+                com.sputnikboi.slopmatica.mc.McTextures.register(id, () -> "Board icon " + postId, image);
                 icons.put(postId, id);
             } catch (Exception ignored) {
                 // Not an image: no icon.
@@ -382,7 +381,7 @@ public class BoardBrowserScreen extends Screen {
         super.removed();
         icons.values().forEach(id -> {
             if (id != null) {
-                minecraft.getTextureManager().release(id);
+                com.sputnikboi.slopmatica.mc.McTextures.release(id);
             }
         });
         icons.clear(); // Reloaded if the screen comes back (after the website link, say).

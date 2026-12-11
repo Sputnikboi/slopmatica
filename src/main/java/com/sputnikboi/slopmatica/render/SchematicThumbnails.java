@@ -29,7 +29,6 @@ import java.util.ArrayDeque;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalDouble;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -38,13 +37,10 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
-import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
@@ -212,11 +208,11 @@ public final class SchematicThumbnails {
                         }
                         FluidState fluid = state.getFluidState();
                         if (!fluid.isEmpty()) {
-                            fluids.tesselate(view, pos, layer -> layer == ChunkSectionLayer.TRANSLUCENT ? translucent : solid, state, fluid);
+                            fluids.tesselate(view, pos, com.sputnikboi.slopmatica.mc.McQuads.fluidOutput(layer -> layer == ChunkSectionLayer.TRANSLUCENT ? translucent : solid), state, fluid);
                         }
                         if (state.getRenderShape() == RenderShape.MODEL) {
                             renderer.tesselateBlock((qx, qy, qz, quad, instance) ->
-                                    (quad.materialInfo().layer() == ChunkSectionLayer.TRANSLUCENT ? translucent : solid).putBlockBakedQuad(qx, qy, qz, quad, instance),
+                                    com.sputnikboi.slopmatica.mc.McQuads.putBlockQuad(quad.materialInfo().layer() == ChunkSectionLayer.TRANSLUCENT ? translucent : solid, qx, qy, qz, quad, instance),
                                 x, y, z, view, pos, state, models.get(state), state.getSeed(pos));
                         }
                     }
@@ -291,12 +287,12 @@ public final class SchematicThumbnails {
             GpuBuffer indexBuffer = maxIndices > 0 ? indices.getBuffer(maxIndices) : null;
             GpuBuffer solidVertices = upload(device, job.solid());
             GpuBuffer translucentVertices = upload(device, job.translucent());
-            try (RenderPass pass = device.createCommandEncoder().createRenderPass(() -> "Slopmatica icon", colorView, Optional.empty(), depthView, OptionalDouble.empty())) {
+            try (RenderPass pass = SlopmaticaPipelines.openPass(() -> "Slopmatica icon", colorView, depthView)) {
                 RenderSystem.bindDefaultUniforms(pass);
                 if (indexBuffer != null) {
                     pass.setIndexBuffer(indexBuffer, indices.type());
-                    draw(mc, pass, RenderPipelines.CUTOUT_BLOCK, solidVertices, indexCount(job.solid()), transform);
-                    draw(mc, pass, RenderPipelines.TRANSLUCENT_BLOCK, translucentVertices, indexCount(job.translucent()), transform);
+                    draw(mc, pass, SlopmaticaPipelines.CUTOUT_BLOCK, solidVertices, indexCount(job.solid()), transform);
+                    draw(mc, pass, SlopmaticaPipelines.TRANSLUCENT_BLOCK, translucentVertices, indexCount(job.translucent()), transform);
                 }
             } finally {
                 RenderSystem.restoreProjectionMatrix();
@@ -331,8 +327,8 @@ public final class SchematicThumbnails {
         if (vertices == null || indexCount == 0) {
             return;
         }
-        pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
-        pass.setUniform("Sampler0", mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS).getTextureView(),
+        SlopmaticaPipelines.use(pass, pipeline);
+        pass.setUniform("Sampler0", SlopmaticaPipelines.blockAtlas(mc),
             RenderSystem.getSamplerCache().getSampler(AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.NEAREST, FilterMode.NEAREST, false));
         pass.setUniform("Sampler2", mc.gameRenderer.lightmap(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
         pass.setUniform("DynamicTransforms", transform);
@@ -344,7 +340,7 @@ public final class SchematicThumbnails {
         GpuDevice device = RenderSystem.getDevice();
         int bytes = color.getFormat().blockSize();
         GpuBuffer buffer = device.createBuffer(() -> "Slopmatica icon readback", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, (long) size * size * bytes);
-        device.createCommandEncoder().copyTextureToBuffer(color, buffer, 0L, () -> {
+        SlopmaticaPipelines.copyToBuffer(color, buffer, () -> {
             NativeImage image = new NativeImage(size, size, false);
             try (GpuBufferSlice.MappedView read = buffer.map(true, false)) {
                 for (int y = 0; y < size; y++) {
@@ -371,12 +367,12 @@ public final class SchematicThumbnails {
                 }
             });
             register(key, image);
-        }, 0);
+        });
     }
 
     private void register(String key, NativeImage image) {
         Identifier id = Identifier.fromNamespaceAndPath("slopmatica", "icons/" + key);
-        Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "Slopmatica icon " + key, image));
+        com.sputnikboi.slopmatica.mc.McTextures.register(id, () -> "Slopmatica icon " + key, image);
         entries.put(key, new Entry(State.READY, id));
     }
 

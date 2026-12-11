@@ -36,8 +36,8 @@ class MaterialListTest {
         assertEquals(3, MaterialList.itemCount(Blocks.CANDLE.defaultBlockState().setValue(CandleBlock.CANDLES, 3)));
         assertEquals(1, MaterialList.itemCount(Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER)));
         assertEquals(0, MaterialList.itemCount(Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER)));
-        assertEquals(0, MaterialList.itemCount(Blocks.STRAW_BED.defaultBlockState().setValue(BedBlock.PART, BedPart.HEAD)));
-        assertEquals(1, MaterialList.itemCount(Blocks.STRAW_BED.defaultBlockState().setValue(BedBlock.PART, BedPart.FOOT)));
+        assertEquals(0, MaterialList.itemCount(Blocks.BED.red().defaultBlockState().setValue(BedBlock.PART, BedPart.HEAD)));
+        assertEquals(1, MaterialList.itemCount(Blocks.BED.red().defaultBlockState().setValue(BedBlock.PART, BedPart.FOOT)));
     }
 
     @Test

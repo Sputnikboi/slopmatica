@@ -19,7 +19,6 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Locale;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
@@ -93,7 +92,8 @@ public final class Updates {
         String base = CloudSync.INSTANCE.account().url;
         Util.ioPool().execute(() -> {
             try {
-                String mc = SharedConstants.getCurrentVersion().name();
+                // The version this jar was built for, so a 26.4.1 client still finds the 26.4 build.
+                String mc = com.sputnikboi.slopmatica.mc.Mc.VERSION;
                 HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/api/releases/latest?mc=" + mc + "&loader=fabric"))
                     .timeout(Duration.ofSeconds(10)).GET().build();
                 HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
@@ -122,7 +122,7 @@ public final class Updates {
         SlopmaticaActions.actionBar(Component.literal("Downloading Slopmatica " + release.version() + "...").withColor(SlopmaticaActions.ACCENT));
         Util.ioPool().execute(() -> {
             try {
-                Path target = jar.resolveSibling("slopmatica-" + release.version() + ".jar");
+                Path target = jar.resolveSibling("slopmatica-" + release.version() + "+" + com.sputnikboi.slopmatica.mc.Mc.VERSION + ".jar");
                 Path pendingJar = target.resolveSibling(target.getFileName() + ".pending");
                 HttpResponse<InputStream> response = http.send(HttpRequest.newBuilder(URI.create(release.download())).timeout(Duration.ofMinutes(2)).GET().build(),
                     HttpResponse.BodyHandlers.ofInputStream());

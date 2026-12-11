@@ -1,0 +1,17 @@
+# Classes that only moved package (or were renamed) in 26.4. "old -> new", applied as plain text.
+regex \b(net\.minecraft\.client\.renderer\.)?RenderPipelines\.GUI_TEXTURED\b -> net.minecraft.client.gui.GuiPipeline.TEXTURED
+net.minecraft.client.renderer.RenderPipelines -> net.minecraft.client.renderer.pipeline.RenderPipelines
+com.mojang.renderpearl.api.pipeline.RenderPipeline -> com.mojang.blaze3d.pipeline.RenderPipeline
+LevelRenderContext -> LevelSubmitContext
+# GUI elements name a GuiPipeline now, not a RenderPipeline.
+public RenderPipeline pipeline() { -> public net.minecraft.client.gui.GuiPipeline pipeline() {
+return RenderPipelines.GUI; -> return net.minecraft.client.gui.GuiPipeline.DEFAULT;
+
+# 26.4 dropped mouse position and partial tick from GUI drawing: the graphics object carries the mouse now.
+# The old parameters become locals on the same line so line numbers stay put.
+regex void (extractRenderState|extractBackground|extractContents|extractWidgetRenderState)\(GuiGraphicsExtractor (\w+), int (\w+), int (\w+), float (\w+)\) \{ -> void $1(GuiGraphicsExtractor $2) { int $3 = $2.mouseX(), $4 = $2.mouseY(); float $5 = com.sputnikboi.slopmatica.mc.Mc.partialTick();
+regex void extractContent\(GuiGraphicsExtractor (\w+), int (\w+), int (\w+), boolean (\w+), float (\w+)\) \{ -> void extractContent(GuiGraphicsExtractor $1, boolean $4) { int $2 = $1.mouseX(), $3 = $1.mouseY(); float $5 = com.sputnikboi.slopmatica.mc.Mc.partialTick();
+regex super\.(extractRenderState|extractBackground)\((\w+), \w+, \w+, \w+\) -> super.$1($2)
+regex void draw\(Screen (\w+), GuiGraphicsExtractor (\w+), int (\w+), int (\w+), float (\w+)\) \{ -> void draw(Screen $1, GuiGraphicsExtractor $2) { int $3 = $2.mouseX(), $4 = $2.mouseY(); float $5 = com.sputnikboi.slopmatica.mc.Mc.partialTick();
+# HUD elements take only the graphics now (frame timing moved to HudElement.update).
+regex \(graphics, delta\)(\s*)(?=->) -> graphics$1

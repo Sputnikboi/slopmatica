@@ -34,7 +34,7 @@ public final class ItemColors {
         Identifier id = BuiltInRegistries.ITEM.getKey(item);
         DyeColor dye = dyeIn(id.getPath());
         if (dye != null) {
-            return dye.getTextureDiffuseColor() & 0xFFFFFF; // Keeps every red thing with every other red thing.
+            return com.sputnikboi.slopmatica.mc.Mc.dyeColor(dye) & 0xFFFFFF; // Keeps every red thing with every other red thing.
         }
         for (String folder : new String[] {"item", "block"}) {
             int rgb = texture(mc, Identifier.fromNamespaceAndPath(id.getNamespace(), "textures/" + folder + "/" + id.getPath() + ".png"));

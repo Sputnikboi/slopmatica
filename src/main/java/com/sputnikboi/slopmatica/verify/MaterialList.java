@@ -226,7 +226,7 @@ public final class MaterialList {
         if (!fluid.isSource()) {
             return null;
         }
-        Item bucket = fluid.getType().getBucket();
+        Item bucket = com.sputnikboi.slopmatica.mc.Mc.bucket(fluid);
         return bucket == Items.AIR ? null : bucket;
     }
 

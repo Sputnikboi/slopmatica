@@ -6,3 +6,5 @@
 .idea/
 /run-server/
 /logs/
+/run-*/
+/run-server-*/

@@ -18,7 +18,12 @@ abstract class GameRendererMixin {
     @Final
     private GameRenderState gameRenderState;
 
+    //#if MC >= 26.4
+    //$ @Inject(method = "extract", at = @At(value = "INVOKE", shift = At.Shift.AFTER,
+    //$     target = "Lnet/minecraft/client/Options;extractRenderState(Lnet/minecraft/client/renderer/state/OptionsRenderState;)V"))
+    //#else
     @Inject(method = "extractOptions", at = @At("TAIL"))
+    //#endif
     private void slopmatica$hideHand(CallbackInfo ci) {
         if (PlacementView.INSTANCE.freecam()) {
             gameRenderState.optionsRenderState.cameraType = CameraType.THIRD_PERSON_BACK;

@@ -4,8 +4,6 @@ import java.util.List;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.HoneycombItem;
 import net.minecraft.world.item.Item;
@@ -64,21 +62,7 @@ final class ToolUses {
         if (stack.is(Items.HONEYCOMB)) {
             return HoneycombItem.getWaxed(have).orElse(null);
         }
-        var transformer = stack.get(DataComponents.BLOCK_TRANSFORMER);
-        if (transformer == null) {
-            return null;
-        }
-        // As the tool does it: the first transformation that applies wins.
-        for (var data : transformer.value().transforms()) {
-            if (data.disallowedFaces().contains(Direction.UP)) {
-                continue;
-            }
-            BlockState state = data.blockStateProvider().value().getOptionalState(level, level.getRandom(), pos);
-            if (state != null) {
-                return state;
-            }
-        }
-        return null;
+        return com.sputnikboi.slopmatica.mc.Mc.toolResult(stack, level, pos);
     }
 
     /**

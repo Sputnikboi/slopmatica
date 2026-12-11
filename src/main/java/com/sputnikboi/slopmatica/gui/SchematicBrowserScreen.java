@@ -323,7 +323,7 @@ public class SchematicBrowserScreen extends Screen {
         if (sharedTabButton != null) {
             sharedTabButton.active = !sharedTab;
         }
-        uploadButton.visible = !cloudTab && !vanillaTab && Online.available();
+        com.sputnikboi.slopmatica.mc.Mc.setVisible(uploadButton, !cloudTab && !vanillaTab && Online.available());
         String where = cloudTab ? "cloud/" : sharedTab ? "shared/" : vanillaTab ? "vanilla/" : "schematics/";
         String label = filter.isEmpty() ? where + pathFromRoot(current) : cloudTab ? "Searching the cloud" : "Searching all folders";
         if (cloudTab && !Online.loggedIn()) {

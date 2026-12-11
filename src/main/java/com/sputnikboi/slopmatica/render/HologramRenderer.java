@@ -16,8 +16,6 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
-import java.util.OptionalDouble;
 import org.jspecify.annotations.Nullable;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
@@ -29,9 +27,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.DynamicGpuData;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
-import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -258,7 +254,25 @@ public final class HologramRenderer {
     }
 
     /** End of the main level pass: if the main pass didn't take the prepared draw (another mod replacing it), draw it now in a pass of its own. */
+    //#if MC >= 26.4
+    //$ public void endMain(net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderPassRenderContext context) {
+    //$     Frame frame = pending;
+    //$     pending = null;
+    //$     if (frame != null) {
+    //$         try {
+    //$             drawFrame(context.renderPass(), frame); // 26.4 hands over the main pass, still open.
+    //$         } catch (RuntimeException e) {
+    //$             failed(e);
+    //$         }
+    //$     }
+    //$ }
+    //#else
     public void endMain(LevelRenderContext context) {
+        drawInOwnPass();
+    }
+
+    /** Draws the prepared ghosts and outlines, if not drawn yet, in a pass of their own over the main target. */
+    public void drawInOwnPass() {
         Frame frame = pending;
         pending = null;
         if (frame == null) {
@@ -266,9 +280,7 @@ public final class HologramRenderer {
         }
         try {
             RenderTarget target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-            try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "Slopmatica hologram", target.getColorTextureView(), Optional.empty(), target.getDepthTextureView(), OptionalDouble.empty()
-            )) {
+            try (RenderPass pass = SlopmaticaPipelines.openPass(() -> "Slopmatica hologram", target.getColorTextureView(), target.getDepthTextureView())) {
                 RenderSystem.bindDefaultUniforms(pass);
                 drawFrame(pass, frame);
             }
@@ -276,6 +288,7 @@ public final class HologramRenderer {
             failed(e);
         }
     }
+    //#endif
 
     private void failed(RuntimeException e) {
         // A hologram bug must not take the game down with it; log it once and keep playing.
@@ -559,7 +572,7 @@ public final class HologramRenderer {
         GpuBufferSlice[] uniforms = frame.uniforms();
         if (frame.lineCount() > 0 && frame.outlines()) {
             pass.setIndexBuffer(frame.lineIndices().getBuffer(), frame.lineIndices().type());
-            pass.setPipeline(RenderSystem.getCompiledPipeline(SlopmaticaPipelines.FADING_LINES));
+            SlopmaticaPipelines.use(pass, SlopmaticaPipelines.FADING_LINES);
             for (int i = 0; i < visible.size(); i++) {
                 drawPart(pass, visible.get(i).mesh.lines, uniforms[i * 4 + 1]);
             }
@@ -573,10 +586,9 @@ public final class HologramRenderer {
             }
         }
         if (frame.quadCount() > 0 && frame.ghosts()) {
-            pass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.TRANSLUCENT_BLOCK));
-            pass.setUniform(
-                "Sampler0",
-                mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS).getTextureView(),
+            SlopmaticaPipelines.use(pass, SlopmaticaPipelines.TRANSLUCENT_BLOCK);
+            pass.setUniform("Sampler0",
+                SlopmaticaPipelines.blockAtlas(mc),
                 RenderSystem.getSamplerCache().getSampler(AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.NEAREST, true)
             );
             pass.setUniform("Sampler2", mc.gameRenderer.lightmap(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
