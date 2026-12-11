@@ -35,12 +35,33 @@ class MaterialsTest {
             Map.entry("music_disc_pigstep", Group.MUSIC), Map.entry("music_disc_lava_chicken", Group.MUSIC), Map.entry("disc_fragment_5", Group.MUSIC),
             Map.entry("jukebox", Group.MUSIC), Map.entry("poplar_planks", Group.WOOD), Map.entry("poplar_leaves", Group.PLANTS),
             Map.entry("pitcher_pod", Group.PLANTS), Map.entry("angler_pottery_sherd", Group.CLAY), Map.entry("creeper_head", Group.MOB_DROPS),
-            Map.entry("wither_skeleton_skull", Group.MOB_DROPS), Map.entry("hay_block", Group.FOOD), Map.entry("oak_leaves", Group.PLANTS), Map.entry("cherry_sapling", Group.PLANTS),
+            Map.entry("wither_skeleton_skull", Group.MOB_DROPS), Map.entry("skull_banner_pattern", Group.OTHER),
+            Map.entry("skull_pottery_sherd", Group.CLAY), Map.entry("white_cushion", Group.WOOL), Map.entry("hay_block", Group.FOOD), Map.entry("oak_leaves", Group.PLANTS), Map.entry("cherry_sapling", Group.PLANTS),
             Map.entry("exposed_copper_chest", Group.COPPER), Map.entry("jungle_explorer_map", Group.OTHER), Map.entry("snowy_village_map", Group.OTHER),
             Map.entry("short_grass", Group.PLANTS), Map.entry("rabbit_hide", Group.MOB_DROPS),
             Map.entry("red_dye", Group.DYES), Map.entry("map", Group.OTHER), Map.entry("grass_block", Group.EARTH), Map.entry("crimson_nylium", Group.NETHER), Map.entry("warped_fungus", Group.NETHER),
             Map.entry("nether_wart", Group.NETHER), Map.entry("warped_wart_block", Group.NETHER), Map.entry("crimson_planks", Group.WOOD),
             Map.entry("warped_stem", Group.WOOD), Map.entry("magma_cream", Group.NETHER), Map.entry("brown_mushroom", Group.PLANTS), Map.entry("netherite_leggings", Group.NETHERITE), Map.entry("chainmail_boots", Group.IRON), Map.entry("blackstone", Group.NETHER), Map.entry("lapis_lazuli", Group.GEMS));
         want.forEach((id, g) -> assertEquals(g, Materials.of(id), id));
+    }
+
+    @Test
+    void kinds() {
+        assertEquals(Materials.Kind.ARMOR, Materials.kind("diamond_leggings"));
+        assertEquals(Materials.Kind.ARMOR, Materials.kind("iron_horse_armor"));
+        assertEquals(Materials.Kind.ARMOR, Materials.kind("shield"));
+        assertEquals(Materials.Kind.WEAPONS, Materials.kind("netherite_sword"));
+        assertEquals(Materials.Kind.WEAPONS, Materials.kind("tipped_arrow"));
+        assertEquals(Materials.Kind.WEAPONS, Materials.kind("crossbow"));
+        assertEquals(Materials.Kind.TOOLS, Materials.kind("golden_pickaxe"));
+        assertEquals(Materials.Kind.TOOLS, Materials.kind("wooden_axe"));
+        assertEquals(Materials.Kind.TOOLS, Materials.kind("flint_and_steel"));
+        assertEquals(Materials.Kind.TRANSPORT, Materials.kind("oak_chest_boat"));
+        assertEquals(Materials.Kind.TRANSPORT, Materials.kind("hopper_minecart"));
+        assertEquals(Materials.Kind.TRANSPORT, Materials.kind("red_harness"));
+        assertEquals(null, Materials.kind("bow_and_arrow_pottery_sherd".replace("bow_and_arrow_", "archer_")));
+        assertEquals(null, Materials.kind("wild_armor_trim_smithing_template"));
+        assertEquals(null, Materials.kind("oak_planks"));
+        assertEquals(null, Materials.kind("axolotl_bucket"));
     }
 }

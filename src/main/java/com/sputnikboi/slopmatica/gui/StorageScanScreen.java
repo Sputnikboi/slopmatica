@@ -38,7 +38,10 @@ public class StorageScanScreen extends Screen {
     private static final int CHEST_SLOTS = 27;
 
     private final @Nullable Screen parent;
-    private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, 106, 33);
+    private HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, 106, 33);
+    /** Scroll position to come back to after a rename / move screen. */
+    private double returnScroll = -1;
+    private List<String> groupNames = List.of();
     private Rows list;
     private StringWidget summary;
     private StringWidget planLine;
@@ -52,6 +55,8 @@ public class StorageScanScreen extends Screen {
     @Override
     protected void init() {
         SlopmaticaConfig c = SlopmaticaConfig.get();
+        boolean custom = c.storageGrouping == StorageGrouping.CUSTOM;
+        layout = new HeaderAndFooterLayout(this, custom ? 130 : 106, 33);
         LinearLayout header = layout.addToHeader(LinearLayout.vertical().spacing(4));
         header.defaultCellSetting().alignHorizontallyCenter();
         header.addChild(new StringWidget(title, font));
@@ -75,7 +80,8 @@ public class StorageScanScreen extends Screen {
             .create(0, 0, 120, 20, Component.translatable("slopmatica.storage.group"), (b, v) -> {
                 c.storageGrouping = v;
                 c.save();
-                refresh();
+                StorageScan.INSTANCE.changed();
+                rebuildWidgets(); // Custom has a row of its own.
             }));
         LinearLayout labels = header.addChild(LinearLayout.horizontal().spacing(8));
         labels.addChild(CycleButton.onOffBuilder(c.storageTitles)
@@ -90,6 +96,24 @@ public class StorageScanScreen extends Screen {
                 c.storageFloatingLabels = v;
                 c.save();
             }));
+        if (custom) {
+            LinearLayout customRow = header.addChild(LinearLayout.horizontal().spacing(8));
+            customRow.addChild(CycleButton.<StorageGrouping>builder(g -> Component.translatable("slopmatica.storage.group." + g.name().toLowerCase(Locale.ROOT)), c.storageCustomBase)
+                .withValues(StorageGrouping.USE, StorageGrouping.TYPE, StorageGrouping.MATERIAL, StorageGrouping.COLOR)
+                .withTooltip(g -> Tooltip.create(Component.translatable("slopmatica.storage.custom.base.tooltip")))
+                .create(0, 0, 150, 20, Component.translatable("slopmatica.storage.custom.base"), (b, v) -> {
+                    com.sputnikboi.slopmatica.inventory.CustomGrouping.setBase(v);
+                    refresh();
+                }));
+            customRow.addChild(Button.builder(Component.translatable("slopmatica.storage.custom.reset"), b -> minecraft.gui.setScreen(new ConfirmScreen(yes -> {
+                if (yes) {
+                    com.sputnikboi.slopmatica.inventory.CustomGrouping.reset();
+                }
+                minecraft.gui.setScreen(this);
+            rebuildWidgets(); // Coming back only repositions: show what changed.
+            }, Component.translatable("slopmatica.storage.custom.reset.confirm"), Component.translatable("slopmatica.storage.custom.reset.detail"))))
+                .tooltip(Tooltip.create(Component.translatable("slopmatica.storage.custom.reset.tooltip"))).width(150).build());
+        }
         list = layout.addToContents(new Rows(minecraft));
 
         LinearLayout footer = layout.addToFooter(LinearLayout.horizontal().spacing(8));
@@ -98,6 +122,7 @@ public class StorageScanScreen extends Screen {
                 StorageScan.INSTANCE.clear(minecraft);
             }
             minecraft.gui.setScreen(this);
+            rebuildWidgets(); // Coming back only repositions: show what changed.
         }, Component.translatable("slopmatica.storage.clear.confirm"), Component.translatable("slopmatica.storage.clear.detail")))).width(130).build());
         footer.addChild(Button.builder(CommonComponents.GUI_DONE, b -> onClose()).width(100).build());
 
@@ -150,10 +175,12 @@ public class StorageScanScreen extends Screen {
             rows.add(new RemovedHeader(removed.size()));
             removed.forEach(t -> rows.add(new ItemRow(t)));
         }
+        groupNames = groups.stream().map(g -> g.name().getString()).toList();
         double scroll = list.scrollAmount();
         list.replaceEntries(rows);
-        list.setScrollAmount(keepScroll ? scroll : 0);
+        list.setScrollAmount(keepScroll ? scroll : returnScroll >= 0 ? returnScroll : 0);
         keepScroll = false;
+        returnScroll = -1;
         layout.arrangeElements();
     }
 
@@ -171,6 +198,11 @@ public class StorageScanScreen extends Screen {
         if (list != null) {
             list.updateSize(width, layout);
         }
+    }
+
+    /** Back from renaming a group or moving an item: show the new grouping, where the list was. */
+    void edited() {
+        rebuildWidgets();
     }
 
     @Override
@@ -214,12 +246,25 @@ public class StorageScanScreen extends Screen {
             int y = getContentYMiddle() - 4;
             graphics.text(font, group.name(), getContentX() + 2, y, placed != null && placed.isEmpty() ? 0xFFFF8060 : GROUP_COLOR);
             graphics.text(font, detail, getContentRight() - 4 - font.width(detail), y, DETAIL_COLOR);
-            if (hovered && placed != null) {
+            if (hovered) {
                 List<Component> lines = new ArrayList<>();
-                lines.add(Component.translatable(placed.isEmpty() ? "slopmatica.storage.goes.none" : "slopmatica.storage.goes"));
-                placed.forEach(w -> lines.add(Component.literal(w).withColor(DETAIL_COLOR)));
+                if (placed != null) {
+                    lines.add(Component.translatable(placed.isEmpty() ? "slopmatica.storage.goes.none" : "slopmatica.storage.goes"));
+                    placed.forEach(w -> lines.add(Component.literal(w).withColor(DETAIL_COLOR)));
+                }
+                lines.add(Component.translatable("slopmatica.storage.edit.rename_tip").withColor(0xFF70B0FF));
                 graphics.setTooltipForNextFrame(font, lines, Optional.empty(), mouseX, mouseY);
             }
+        }
+
+        @Override
+        public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+            if (event.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
+                returnScroll = list.scrollAmount();
+                minecraft.gui.setScreen(StorageGroupEditScreen.rename(StorageScanScreen.this, group));
+                return true;
+            }
+            return super.mouseClicked(event, doubleClick);
         }
 
         @Override
@@ -287,6 +332,9 @@ public class StorageScanScreen extends Screen {
                     String where = b.pos() == null ? "" : b.pos().get(0) + " " + b.pos().get(1) + " " + b.pos().get(2) + "  ";
                     lines.add(Component.literal(where + b.label() + "  ×" + b.items().get(total.id())).withColor(DETAIL_COLOR));
                 }
+                if (!removed) {
+                    lines.add(Component.translatable("slopmatica.storage.edit.move_tip").withColor(0xFF70B0FF));
+                }
                 graphics.setTooltipForNextFrame(font, lines, Optional.empty(), mouseX, mouseY);
             }
         }
@@ -299,6 +347,11 @@ public class StorageScanScreen extends Screen {
                 StorageScan.INSTANCE.toggleRemoved(total.id());
                 keepScroll = true;
                 refresh();
+                return true;
+            }
+            if (event.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT && !removed) {
+                returnScroll = list.scrollAmount();
+                minecraft.gui.setScreen(StorageGroupEditScreen.move(StorageScanScreen.this, total, groupNames));
                 return true;
             }
             return super.mouseClicked(event, doubleClick);

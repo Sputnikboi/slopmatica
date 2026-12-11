@@ -135,6 +135,10 @@ public final class SlopmaticaConfig {
     public boolean storageScanEnderChest = false;
     /** Marked storage containers show their planned label as their title. */
     public boolean storageTitles = true;
+    /** Custom grouping: the suggested grouping it starts from, groups renamed (suggested group id -> name), items moved (item id -> group name). */
+    public StorageGrouping storageCustomBase = StorageGrouping.TYPE;
+    public java.util.Map<String, String> storageCustomNames = new java.util.LinkedHashMap<>();
+    public java.util.Map<String, String> storageCustomItems = new java.util.LinkedHashMap<>();
     /** Marked storage containers show their planned label floating above them. */
     public boolean storageFloatingLabels = false;
     /** How the storage scan screen groups items. */
@@ -256,8 +260,10 @@ public final class SlopmaticaConfig {
     /** Which missing ghost on the crosshair line Easy Place places (it never places off the line). */
     public enum StorageGrouping {
         USE,
+        TYPE,
         MATERIAL,
-        COLOR
+        COLOR,
+        CUSTOM
     }
 
     public enum SortOrder {

@@ -18,7 +18,7 @@ public final class Materials {
             "cocoa", "kelp", "chorus_fruit", "milk", "potion"),
         WOOD("oak", "spruce", "birch", "jungle", "acacia", "mangrove", "cherry", "bamboo", "poplar", "crimson", "warped", "planks", "_log",
             "_wood", "wooden", "stick", "barrel", "chest$", "crafting_table", "bookshelf", "lectern", "ladder", "_sign", "boat", "composter"),
-        WOOL("wool", "carpet", "_bed", "banner"),
+        WOOL("wool", "carpet", "_bed", "banner", "cushion"),
         DYES("dye"),
         GLASS("glass"),
         CONCRETE("concrete"),
@@ -56,7 +56,9 @@ public final class Materials {
     private static final List<Map.Entry<String, Group>> FIRST = List.of(
         Map.entry("=light", Group.LIGHT), Map.entry("torchflower", Group.PLANTS), Map.entry("echo_shard", Group.SCULK),
         Map.entry("music_disc", Group.MUSIC), Map.entry("disc_fragment", Group.MUSIC), Map.entry("jukebox", Group.MUSIC),
-        Map.entry("pitcher", Group.PLANTS), Map.entry("hay_block", Group.FOOD), Map.entry("head$", Group.MOB_DROPS), Map.entry("skull$", Group.MOB_DROPS),
+        Map.entry("pitcher", Group.PLANTS), Map.entry("hay_block", Group.FOOD), Map.entry("=skeleton_skull", Group.MOB_DROPS), Map.entry("=wither_skeleton_skull", Group.MOB_DROPS),
+        Map.entry("=zombie_head", Group.MOB_DROPS), Map.entry("=creeper_head", Group.MOB_DROPS), Map.entry("=piglin_head", Group.MOB_DROPS),
+        Map.entry("=player_head", Group.MOB_DROPS), Map.entry("=dragon_head", Group.END),
         Map.entry("redstone_torch", Group.REDSTONE), Map.entry("redstone_wall_torch", Group.REDSTONE), Map.entry("candle_cake", Group.FOOD),
         Map.entry("furnace_minecart", Group.IRON), Map.entry("sculk", Group.SCULK), Map.entry("calibrated_sculk", Group.SCULK),
         Map.entry("smithing_template", Group.ARMOR_TRIMS), Map.entry("spyglass", Group.COPPER),
@@ -74,6 +76,35 @@ public final class Materials {
         Map.entry("debug_stick", Group.OTHER), Map.entry("banner_pattern", Group.OTHER),
         Map.entry("rabbit_hide", Group.MOB_DROPS), Map.entry("rabbit_foot", Group.MOB_DROPS), Map.entry("armadillo_scute", Group.MOB_DROPS),
         Map.entry("spawn_egg", Group.SPAWN_EGGS));
+
+    /** Item kinds the Type grouping files on their own, whichever creative tab they're in. */
+    public enum Kind {
+        ARMOR, WEAPONS, TOOLS, TRANSPORT
+    }
+
+    /** Armor, weapon, tool or transport, from the id's words; null for anything else. */
+    public static @org.jspecify.annotations.Nullable Kind kind(String path) {
+        if (path.endsWith("smithing_template") || path.endsWith("_spawn_egg")) {
+            return null;
+        }
+        List<String> words = List.of(path.split("_"));
+        String last = words.get(words.size() - 1);
+        if (List.of("helmet", "chestplate", "leggings", "boots", "shield", "elytra").contains(last) || path.endsWith("horse_armor")
+            || path.endsWith("wolf_armor") || path.endsWith("nautilus_armor") || path.equals("turtle_helmet")) {
+            return Kind.ARMOR;
+        }
+        if (List.of("sword", "bow", "crossbow", "arrow", "trident", "mace", "spear").contains(last) || path.equals("wind_charge")) {
+            return Kind.WEAPONS;
+        }
+        if (List.of("pickaxe", "axe", "shovel", "hoe", "shears", "brush").contains(last) || path.equals("fishing_rod")
+            || path.equals("flint_and_steel") || path.equals("spyglass")) {
+            return Kind.TOOLS;
+        }
+        if (List.of("boat", "raft", "minecart", "saddle", "harness").contains(last) || path.endsWith("_on_a_stick")) {
+            return Kind.TRANSPORT;
+        }
+        return null;
+    }
 
     private Materials() {
     }
