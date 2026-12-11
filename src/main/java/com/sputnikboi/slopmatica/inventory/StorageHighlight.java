@@ -1,0 +1,208 @@
+package com.sputnikboi.slopmatica.inventory;
+
+import com.sputnikboi.slopmatica.build.Selection;
+import com.sputnikboi.slopmatica.mixin.AbstractContainerScreenAccessor;
+import com.sputnikboi.slopmatica.render.SeeThroughLines;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.BundleContents;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * One storage group picked out in the world, for gathering it up ("move all my redstone over"): every scanned
+ * container holding some of it is outlined (gold), the marked containers it's planned to go in are outlined
+ * green, and inside containers the slots holding it (or a shulker box or bundle holding it) are lit up.
+ * Turned on and off from the Storage Scan screen; follows the scan, so a container you empty stops glowing.
+ */
+public final class StorageHighlight {
+    public static final StorageHighlight INSTANCE = new StorageHighlight();
+    public static final int SOURCE = 0xFFFFC040;
+    public static final int HOME = 0xFF60E070;
+    private static final double RANGE = 96;
+
+    /** The highlighted group's id (StorageGroups.Group.id), or null. */
+    private @Nullable String groupId;
+
+    private StorageHighlight() {
+    }
+
+    public static void register() {
+        ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> {
+            if (screen instanceof AbstractContainerScreen<?> && !(screen instanceof CreativeModeInventoryScreen)) {
+                ScreenEvents.afterExtract(screen).register(StorageHighlight::draw);
+            }
+        });
+    }
+
+    public boolean isOn(String id) {
+        return id.equals(groupId);
+    }
+
+    public void toggle(String id) {
+        groupId = id.equals(groupId) ? null : id;
+    }
+
+    public void off() {
+        groupId = null;
+    }
+
+    /** What's highlighted now: the group (as the plan currently has it) and its index, or null. */
+    private record Active(StorageGroups.Group group, int index, Set<String> ids, StorageScan.Plan plan) {
+        boolean home(String key) {
+            List<StoragePlan.Piece> pieces = plan.result().bins().get(key);
+            return pieces != null && pieces.stream().anyMatch(p -> p.group() == index);
+        }
+    }
+
+    private @Nullable Active active(Minecraft mc) {
+        if (groupId == null || mc.level == null) {
+            return null;
+        }
+        StorageScan.Plan plan = StorageScan.INSTANCE.plan(mc);
+        List<StorageGroups.Group> groups = plan.groups();
+        for (int i = 0; i < groups.size(); i++) {
+            StorageGroups.Group g = groups.get(i);
+            if (g.id().equals(groupId)) {
+                Set<String> ids = new HashSet<>();
+                g.items().forEach(t -> ids.add(t.id()));
+                return new Active(g, i, ids, plan);
+            }
+        }
+        return null; // The grouping changed under it, or the scan was cleared.
+    }
+
+    /** Outlines, seen through walls: gold where the group is now, green where it's meant to go. */
+    public void submit(LevelRenderContext context) {
+        Minecraft mc = Minecraft.getInstance();
+        Active a = active(mc);
+        if (a == null) {
+            return;
+        }
+        String dim = mc.level.dimension().identifier().toString();
+        Vec3 cam = context.levelState().cameraRenderState.pos;
+        float width = mc.getWindow().getAppropriateLineWidth() * 2;
+        for (StorageScan.Box b : StorageScan.INSTANCE.boxes(mc)) {
+            if (b.pos() == null || !b.dim().equals(dim)) {
+                continue;
+            }
+            boolean home = a.home(b.key());
+            boolean holds = !home && b.items().keySet().stream().anyMatch(a.ids()::contains);
+            if (!home && !holds) {
+                continue;
+            }
+            BlockPos pos = new BlockPos(b.pos().get(0), b.pos().get(1), b.pos().get(2));
+            if (pos.distToCenterSqr(cam) > RANGE * RANGE) {
+                continue;
+            }
+            double x0 = pos.getX(), z0 = pos.getZ(), x1 = x0 + 1, z1 = z0 + 1;
+            BlockState state = mc.level.getBlockState(pos);
+            if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
+                BlockPos other = pos.relative(ChestBlock.getConnectedDirection(state));
+                x0 = Math.min(x0, other.getX());
+                z0 = Math.min(z0, other.getZ());
+                x1 = Math.max(x1, other.getX() + 1);
+                z1 = Math.max(z1, other.getZ() + 1);
+            }
+            int color = home ? HOME : SOURCE;
+            double fx0 = x0, fz0 = z0, fx1 = x1, fz1 = z1, y = pos.getY();
+            context.submitNodeCollector().submitCustomGeometry(context.poseStack(), SeeThroughLines.HIDDEN, (pose, buffer) ->
+                Selection.box(buffer, pose, cam, fx0, y, fz0, fx1, y + 1, fz1, 0.01, SeeThroughLines.fade(color, SeeThroughLines.HIDDEN_ALPHA), width));
+            context.submitNodeCollector().submitCustomGeometry(context.poseStack(), SeeThroughLines.VISIBLE, (pose, buffer) ->
+                Selection.box(buffer, pose, cam, fx0, y, fz0, fx1, y + 1, fz1, 0.01, SeeThroughLines.fade(color, SeeThroughLines.VISIBLE_ALPHA), width));
+        }
+    }
+
+    /**
+     * In a container: slots holding the group lit up. In the group's planned home the container's own slots are
+     * left alone (that's where it belongs) and your inventory's are lit instead, to show what to put in.
+     */
+    private static void draw(Screen screen, GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
+        Minecraft mc = Minecraft.getInstance();
+        Active a = INSTANCE.active(mc);
+        if (a == null || mc.player == null) {
+            return;
+        }
+        AbstractContainerScreen<?> container = (AbstractContainerScreen<?>) screen;
+        if (!ContainerSort.storage(container.getMenu())) {
+            return; // A furnace, crafting table...: nothing to gather from.
+        }
+        String key = StorageScan.INSTANCE.openKey();
+        boolean home = key != null && a.home(key);
+        var acc = (AbstractContainerScreenAccessor) screen;
+        int left = acc.slopmatica$leftPos(), top = acc.slopmatica$topPos();
+        for (Slot slot : container.getMenu().slots) {
+            boolean mine = slot.container instanceof Inventory;
+            if (mine != home || !holds(slot.getItem(), a.ids())) {
+                continue;
+            }
+            int color = home ? HOME : SOURCE;
+            int x = left + slot.x, y = top + slot.y;
+            g.fill(x, y, x + 16, y + 16, (color & 0x00FFFFFF) | 0x50000000);
+            g.fill(x - 1, y - 1, x + 17, y, color);
+            g.fill(x - 1, y + 16, x + 17, y + 17, color);
+            g.fill(x - 1, y, x, y + 16, color);
+            g.fill(x + 16, y, x + 17, y + 16, color);
+        }
+    }
+
+    /** The stack is one of the items, or a shulker box or bundle with one inside. */
+    static boolean holds(ItemStack stack, Set<String> ids) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        if (ids.contains(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString())) {
+            return true;
+        }
+        ItemContainerContents inside = stack.get(DataComponents.CONTAINER);
+        if (inside != null && inside.nonEmptyItemCopyStream().anyMatch(s -> holds(s, ids))) {
+            return true;
+        }
+        BundleContents bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
+        return bundle != null && bundle.itemCopies().anyMatch(s -> holds(s, ids));
+    }
+
+    /** HUD, bottom left above the other boxes there: what's highlighted, and how many containers still hold it. */
+    public void extractHud(GuiGraphicsExtractor g) {
+        Minecraft mc = Minecraft.getInstance();
+        Active a = active(mc);
+        if (a == null || mc.player == null || mc.gui.screen() != null) {
+            return;
+        }
+        int left = 0;
+        for (StorageScan.Box b : StorageScan.INSTANCE.boxes(mc)) {
+            if (!a.home(b.key()) && b.items().keySet().stream().anyMatch(a.ids()::contains)) {
+                left++;
+            }
+        }
+        int y = g.guiHeight() - 24
+            - (com.sputnikboi.slopmatica.build.ReplaceBlock.INSTANCE.enabled() ? 24 : 0)
+            - (com.sputnikboi.slopmatica.build.RemovalMarks.INSTANCE.count() > 0 ? 24 : 0)
+            - (com.sputnikboi.slopmatica.build.SelectionLock.active() ? 24 : 0);
+        String text = Component.translatable("slopmatica.storage.highlight.hud", a.group().name(), left).getString();
+        ItemStack icon = a.group().items().isEmpty() ? new ItemStack(net.minecraft.world.item.Items.CHEST) : new ItemStack(a.group().items().get(0).item());
+        int x = 4, w = 20 + mc.font.width(text) + 6;
+        g.fill(x, y, x + w, y + 20, 0x90000000);
+        g.item(icon, x + 2, y + 2);
+        g.text(mc.font, text, x + 21, y + 6, SOURCE);
+    }
+}

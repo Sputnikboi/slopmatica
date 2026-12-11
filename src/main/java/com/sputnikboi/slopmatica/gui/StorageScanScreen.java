@@ -5,6 +5,7 @@ import com.sputnikboi.slopmatica.config.SlopmaticaConfig.StorageGrouping;
 import com.sputnikboi.slopmatica.inventory.StorageScan;
 import com.sputnikboi.slopmatica.inventory.StorageScan.Box;
 import com.sputnikboi.slopmatica.inventory.StorageGroups;
+import com.sputnikboi.slopmatica.inventory.StorageHighlight;
 import com.sputnikboi.slopmatica.inventory.StorageGroups.Group;
 import com.sputnikboi.slopmatica.inventory.StorageGroups.Total;
 import java.util.ArrayList;
@@ -244,9 +245,17 @@ public class StorageScanScreen extends Screen {
         @Override
         public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float a) {
             int y = getContentYMiddle() - 4;
+            boolean lit = StorageHighlight.INSTANCE.isOn(group.id());
+            boolean onButton = hovered && mouseX >= getContentRight() - 14;
             graphics.text(font, group.name(), getContentX() + 2, y, placed != null && placed.isEmpty() ? 0xFFFF8060 : GROUP_COLOR);
-            graphics.text(font, detail, getContentRight() - 4 - font.width(detail), y, DETAIL_COLOR);
-            if (hovered) {
+            graphics.text(font, detail, getContentRight() - 18 - font.width(detail), y, DETAIL_COLOR);
+            // Highlight toggle: lit while this group is picked out in the world.
+            graphics.text(font, lit ? "◉" : "◎", getContentRight() - 11, y, lit ? StorageHighlight.SOURCE : onButton ? 0xFFFFFFFF : REMOVED_COLOR);
+            if (onButton) {
+                graphics.setTooltipForNextFrame(font, List.of(
+                    Component.translatable(lit ? "slopmatica.storage.highlight.off" : "slopmatica.storage.highlight.on", group.name()),
+                    Component.translatable("slopmatica.storage.highlight.tooltip").withColor(DETAIL_COLOR)), Optional.empty(), mouseX, mouseY);
+            } else if (hovered) {
                 List<Component> lines = new ArrayList<>();
                 if (placed != null) {
                     lines.add(Component.translatable(placed.isEmpty() ? "slopmatica.storage.goes.none" : "slopmatica.storage.goes"));
@@ -259,6 +268,10 @@ public class StorageScanScreen extends Screen {
 
         @Override
         public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+            if (event.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT && event.x() >= getContentRight() - 14) {
+                StorageHighlight.INSTANCE.toggle(group.id());
+                return true;
+            }
             if (event.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
                 returnScroll = list.scrollAmount();
                 minecraft.gui.setScreen(StorageGroupEditScreen.rename(StorageScanScreen.this, group));

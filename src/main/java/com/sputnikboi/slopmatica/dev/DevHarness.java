@@ -318,6 +318,13 @@ public final class DevHarness {
             } else if (step.equals("ignoreair")) {
                 PlacementManager.INSTANCE.selected().ifPresent(p -> p.setIgnoreAir(!p.ignoreAir()));
                 PlacementManager.INSTANCE.changed();
+            } else if (step.startsWith("highlight ")) {
+                // highlight <group name>: what the group's highlight toggle in the Storage Scan screen does
+                String name = step.substring(10).trim();
+                com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.plan(mc).groups().stream()
+                    .filter(g -> g.name().getString().equalsIgnoreCase(name)).findFirst()
+                    .ifPresentOrElse(g -> com.sputnikboi.slopmatica.inventory.StorageHighlight.INSTANCE.toggle(g.id()),
+                        () -> LOGGER.info("dev highlight: no group {}", name));
             } else if (step.startsWith("sort ") && mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> cs) {
                 // sort container|inventory: what the sort key does over that part of the screen
                 LOGGER.info("dev sort: {}", com.sputnikboi.slopmatica.inventory.ContainerSort.sortPart(mc, cs, step.endsWith("inventory"), null));

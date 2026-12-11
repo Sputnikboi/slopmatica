@@ -94,6 +94,10 @@ public final class SlopmaticaClient implements ClientModInitializer {
         com.sputnikboi.slopmatica.plan.InventoryOverlay.register();
         com.sputnikboi.slopmatica.inventory.ContainerSort.register();
         com.sputnikboi.slopmatica.inventory.StorageScan.register();
+        com.sputnikboi.slopmatica.inventory.StorageHighlight.register();
+        LevelRenderEvents.COLLECT_SUBMITS.register(com.sputnikboi.slopmatica.inventory.StorageHighlight.INSTANCE::submit);
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("slopmatica", "storage_highlight"),
+            (graphics, delta) -> com.sputnikboi.slopmatica.inventory.StorageHighlight.INSTANCE.extractHud(graphics));
         com.sputnikboi.slopmatica.gui.TitleScreenButton.register();
         // The Quick Menu reads clicks and E before vanilla does, and takes the hotbar's place while open.
         ClientTickEvents.START_CLIENT_TICK.register(com.sputnikboi.slopmatica.quick.QuickMenu.INSTANCE::tick);

@@ -136,6 +136,11 @@ public final class StorageScan {
         save();
     }
 
+    /** The key of the scanned container whose screen is open, or null. */
+    public @Nullable String openKey() {
+        return openKey;
+    }
+
     public boolean isRemoved(String id) {
         return removed.contains(id);
     }
