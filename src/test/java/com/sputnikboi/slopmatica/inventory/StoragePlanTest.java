@@ -57,4 +57,42 @@ class StoragePlanTest {
         Result r = StoragePlan.assign(List.of(1, 2), List.of());
         assertEquals(List.of(0, 1), r.unplaced());
     }
+
+    @Test
+    void roomToGrow() {
+        assertEquals(7, StoragePlan.withRoom(1)); // A quarter of one stack rounds up to one.
+        assertEquals(10, StoragePlan.withRoom(4));
+        assertEquals(27, StoragePlan.withRoom(17));
+        assertEquals(30, StoragePlan.withRoom(20));
+    }
+
+    @Test
+    void groupsStayWhereTheyAlreadyAre() {
+        // Group 1 is mostly in c2 already, group 0 in c0: they keep those, group 2 takes the first free one.
+        int[][] overlap = {{4, 0, 0}, {0, 1, 6}, {0, 0, 0}};
+        Result r = StoragePlan.assign(List.of(9, 10, 8), chests(3), overlap);
+        assertEquals(List.of(new Piece(0, 1, 1)), r.bins().get("c0"));
+        assertEquals(List.of(new Piece(1, 1, 1)), r.bins().get("c2"));
+        assertEquals(List.of(new Piece(2, 1, 1)), r.bins().get("c1"));
+        assertEquals(List.of(), r.unplaced());
+    }
+
+    @Test
+    void bigGroupKeepsEveryContainerItFills() {
+        // Group 0 needs two chests and already fills c1 and c3.
+        int[][] overlap = {{0, 20, 0, 18}, {0, 0, 0, 0}};
+        Result r = StoragePlan.assign(List.of(50, 6), chests(4), overlap);
+        assertEquals(List.of(new Piece(0, 1, 2)), r.bins().get("c1"));
+        assertEquals(List.of(new Piece(0, 2, 2)), r.bins().get("c3"));
+        assertEquals(List.of(new Piece(1, 1, 1)), r.bins().get("c0"));
+    }
+
+    @Test
+    void leftoverRoomIsSharedWhenShort() {
+        // Group 0 claims c0 but only needs 10 of its slots; with one chest, group 1 shares it.
+        int[][] overlap = {{3}, {0}};
+        Result r = StoragePlan.assign(List.of(10, 8), chests(1), overlap);
+        assertEquals(List.of(new Piece(0, 1, 1), new Piece(1, 1, 1)), r.bins().get("c0"));
+        assertEquals(List.of(), r.unplaced());
+    }
 }

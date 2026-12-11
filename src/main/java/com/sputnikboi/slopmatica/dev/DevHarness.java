@@ -318,6 +318,14 @@ public final class DevHarness {
             } else if (step.equals("ignoreair")) {
                 PlacementManager.INSTANCE.selected().ifPresent(p -> p.setIgnoreAir(!p.ignoreAir()));
                 PlacementManager.INSTANCE.changed();
+            } else if (step.startsWith("pick")) {
+                // pick [group name]: the open storage container's title click, then that group's button
+                com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.devPick(step.substring(4).trim());
+            } else if (step.startsWith("find ")) {
+                // find <item id>: what clicking that item in the storage screen's Items tab does
+                com.sputnikboi.slopmatica.inventory.StorageHighlight.INSTANCE.toggleItem(step.substring(5).trim());
+            } else if (step.equals("autoassign")) {
+                com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.autoAssign(mc);
             } else if (step.equals("storageclear")) {
                 com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.clear(mc);
             } else if (step.equals("storageplan")) {
@@ -325,6 +333,8 @@ public final class DevHarness {
                 var plan = com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.plan(mc);
                 plan.labels().forEach((k, v) -> LOGGER.info("dev storageplan {} -> {}", k, v.stream().map(net.minecraft.network.chat.Component::getString).toList()));
                 LOGGER.info("dev storageplan outgrown {} unplaced {}", plan.outgrown(), plan.result().unplaced());
+                plan.groups().forEach(g -> LOGGER.info("dev storageplan group {} ({} stacks) {} -> {}", g.name().getString(), g.stacks(),
+                    g.items().stream().map(com.sputnikboi.slopmatica.inventory.StorageGroups.Total::id).toList(), plan.homes(g.id())));
             } else if (step.startsWith("highlight ")) {
                 // highlight <group name>: what the group's highlight toggle in the Storage Scan screen does
                 String name = step.substring(10).trim();

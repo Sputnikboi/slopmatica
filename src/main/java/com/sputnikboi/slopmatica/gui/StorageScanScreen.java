@@ -6,6 +6,7 @@ import com.sputnikboi.slopmatica.inventory.StorageScan;
 import com.sputnikboi.slopmatica.inventory.StorageScan.Box;
 import com.sputnikboi.slopmatica.inventory.StorageGroups;
 import com.sputnikboi.slopmatica.inventory.StorageHighlight;
+import com.sputnikboi.slopmatica.inventory.StoragePlan;
 import com.sputnikboi.slopmatica.inventory.StorageGroups.Group;
 import com.sputnikboi.slopmatica.inventory.StorageGroups.Total;
 import java.util.ArrayList;
@@ -47,6 +48,9 @@ public class StorageScanScreen extends Screen {
     private StringWidget summary;
     private StringWidget planLine;
     private boolean keepScroll;
+    /** Which tab: the plan (groups and where they go) or Items (everything stored, to find one). Kept between visits. */
+    private static boolean itemsTab;
+    private static String search = "";
 
     public StorageScanScreen(@Nullable Screen parent) {
         super(Component.translatable("slopmatica.storage.title"));
@@ -57,63 +61,86 @@ public class StorageScanScreen extends Screen {
     protected void init() {
         SlopmaticaConfig c = SlopmaticaConfig.get();
         boolean custom = c.storageGrouping == StorageGrouping.CUSTOM;
-        layout = new HeaderAndFooterLayout(this, custom ? 130 : 106, 33);
+        layout = new HeaderAndFooterLayout(this, itemsTab ? 104 : custom ? 154 : 130, 33);
         LinearLayout header = layout.addToHeader(LinearLayout.vertical().spacing(4));
         header.defaultCellSetting().alignHorizontallyCenter();
         header.addChild(new StringWidget(title, font));
         summary = header.addChild(new StringWidget(Math.min(width - 20, 520), 9, Component.empty(), font));
         planLine = header.addChild(new StringWidget(Math.min(width - 20, 520), 9, Component.empty(), font));
-        LinearLayout controls = header.addChild(LinearLayout.horizontal().spacing(8));
-        controls.addChild(CycleButton.onOffBuilder(StorageScan.INSTANCE.on())
-            .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.storage.scanning.tooltip")))
-            .create(0, 0, 120, 20, Component.translatable("slopmatica.storage.scanning"), (b, v) -> StorageScan.INSTANCE.setOn(v)));
-        controls.addChild(CycleButton.onOffBuilder(c.storageScanEnderChest)
-            .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.storage.ender.tooltip")))
-            .create(0, 0, 120, 20, Component.translatable("slopmatica.storage.ender"), (b, v) -> {
-                c.storageScanEnderChest = v;
-                c.save();
-                StorageScan.INSTANCE.changed();
+        LinearLayout tabs = header.addChild(LinearLayout.horizontal().spacing(4));
+        Button planTab = tabs.addChild(Button.builder(Component.translatable("slopmatica.storage.tab.plan"), b -> {
+            itemsTab = false;
+            rebuildWidgets();
+        }).width(120).build());
+        Button itemTab = tabs.addChild(Button.builder(Component.translatable("slopmatica.storage.tab.items"), b -> {
+            itemsTab = true;
+            rebuildWidgets();
+        }).tooltip(Tooltip.create(Component.translatable("slopmatica.storage.tab.items.tooltip"))).width(120).build());
+        (itemsTab ? itemTab : planTab).active = false; // The one you're on.
+        if (itemsTab) {
+            net.minecraft.client.gui.components.EditBox box = header.addChild(new net.minecraft.client.gui.components.EditBox(font, 0, 0, 248, 20,
+                Component.translatable("slopmatica.storage.search")));
+            box.setHint(Component.translatable("slopmatica.storage.search").withColor(DETAIL_COLOR));
+            box.setValue(search);
+            box.setResponder(v -> {
+                search = v;
                 refresh();
-            }));
-        controls.addChild(CycleButton.<StorageGrouping>builder(g -> Component.translatable("slopmatica.storage.group." + g.name().toLowerCase(Locale.ROOT)), c.storageGrouping)
-            .withValues(StorageGrouping.values())
-            .withTooltip(g -> Tooltip.create(Component.translatable("slopmatica.storage.group." + g.name().toLowerCase(Locale.ROOT) + ".tooltip")))
-            .create(0, 0, 120, 20, Component.translatable("slopmatica.storage.group"), (b, v) -> {
-                c.storageGrouping = v;
-                c.save();
-                StorageScan.INSTANCE.changed();
-                rebuildWidgets(); // Custom has a row of its own.
-            }));
-        LinearLayout labels = header.addChild(LinearLayout.horizontal().spacing(8));
-        labels.addChild(CycleButton.onOffBuilder(c.storageTitles)
-            .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.storage.titles.tooltip")))
-            .create(0, 0, 150, 20, Component.translatable("slopmatica.storage.titles"), (b, v) -> {
-                c.storageTitles = v;
-                c.save();
-            }));
-        labels.addChild(CycleButton.onOffBuilder(c.storageFloatingLabels)
-            .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.storage.floating.tooltip")))
-            .create(0, 0, 150, 20, Component.translatable("slopmatica.storage.floating"), (b, v) -> {
-                c.storageFloatingLabels = v;
-                c.save();
-            }));
-        if (custom) {
-            LinearLayout customRow = header.addChild(LinearLayout.horizontal().spacing(8));
-            customRow.addChild(CycleButton.<StorageGrouping>builder(g -> Component.translatable("slopmatica.storage.group." + g.name().toLowerCase(Locale.ROOT)), c.storageCustomBase)
-                .withValues(StorageGrouping.USE, StorageGrouping.TYPE, StorageGrouping.MATERIAL, StorageGrouping.COLOR)
-                .withTooltip(g -> Tooltip.create(Component.translatable("slopmatica.storage.custom.base.tooltip")))
-                .create(0, 0, 150, 20, Component.translatable("slopmatica.storage.custom.base"), (b, v) -> {
-                    com.sputnikboi.slopmatica.inventory.CustomGrouping.setBase(v);
+            });
+            setInitialFocus(box);
+        }
+        if (!itemsTab) {
+            LinearLayout controls = header.addChild(LinearLayout.horizontal().spacing(8));
+            controls.addChild(CycleButton.onOffBuilder(StorageScan.INSTANCE.on())
+                .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.storage.scanning.tooltip")))
+                .create(0, 0, 120, 20, Component.translatable("slopmatica.storage.scanning"), (b, v) -> StorageScan.INSTANCE.setOn(v)));
+            controls.addChild(CycleButton.onOffBuilder(c.storageScanEnderChest)
+                .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.storage.ender.tooltip")))
+                .create(0, 0, 120, 20, Component.translatable("slopmatica.storage.ender"), (b, v) -> {
+                    c.storageScanEnderChest = v;
+                    c.save();
+                    StorageScan.INSTANCE.changed();
                     refresh();
                 }));
-            customRow.addChild(Button.builder(Component.translatable("slopmatica.storage.custom.reset"), b -> minecraft.gui.setScreen(new ConfirmScreen(yes -> {
-                if (yes) {
-                    com.sputnikboi.slopmatica.inventory.CustomGrouping.reset();
-                }
-                minecraft.gui.setScreen(this);
-            rebuildWidgets(); // Coming back only repositions: show what changed.
-            }, Component.translatable("slopmatica.storage.custom.reset.confirm"), Component.translatable("slopmatica.storage.custom.reset.detail"))))
-                .tooltip(Tooltip.create(Component.translatable("slopmatica.storage.custom.reset.tooltip"))).width(150).build());
+            controls.addChild(CycleButton.<StorageGrouping>builder(g -> Component.translatable("slopmatica.storage.group." + g.name().toLowerCase(Locale.ROOT)), c.storageGrouping)
+                .withValues(StorageGrouping.values())
+                .withTooltip(g -> Tooltip.create(Component.translatable("slopmatica.storage.group." + g.name().toLowerCase(Locale.ROOT) + ".tooltip")))
+                .create(0, 0, 120, 20, Component.translatable("slopmatica.storage.group"), (b, v) -> {
+                    c.storageGrouping = v;
+                    c.save();
+                    StorageScan.INSTANCE.changed();
+                    rebuildWidgets(); // Custom has a row of its own.
+                }));
+            LinearLayout labels = header.addChild(LinearLayout.horizontal().spacing(8));
+            labels.addChild(CycleButton.onOffBuilder(c.storageTitles)
+                .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.storage.titles.tooltip")))
+                .create(0, 0, 150, 20, Component.translatable("slopmatica.storage.titles"), (b, v) -> {
+                    c.storageTitles = v;
+                    c.save();
+                }));
+            labels.addChild(CycleButton.onOffBuilder(c.storageFloatingLabels)
+                .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.storage.floating.tooltip")))
+                .create(0, 0, 150, 20, Component.translatable("slopmatica.storage.floating"), (b, v) -> {
+                    c.storageFloatingLabels = v;
+                    c.save();
+                }));
+            if (custom) {
+                LinearLayout customRow = header.addChild(LinearLayout.horizontal().spacing(8));
+                customRow.addChild(CycleButton.<StorageGrouping>builder(g -> Component.translatable("slopmatica.storage.group." + g.name().toLowerCase(Locale.ROOT)), c.storageCustomBase)
+                    .withValues(StorageGrouping.USE, StorageGrouping.TYPE, StorageGrouping.MATERIAL, StorageGrouping.COLOR)
+                    .withTooltip(g -> Tooltip.create(Component.translatable("slopmatica.storage.custom.base.tooltip")))
+                    .create(0, 0, 150, 20, Component.translatable("slopmatica.storage.custom.base"), (b, v) -> {
+                        com.sputnikboi.slopmatica.inventory.CustomGrouping.setBase(v);
+                        refresh();
+                    }));
+                customRow.addChild(Button.builder(Component.translatable("slopmatica.storage.custom.reset"), b -> minecraft.gui.setScreen(new ConfirmScreen(yes -> {
+                    if (yes) {
+                        com.sputnikboi.slopmatica.inventory.CustomGrouping.reset();
+                    }
+                    minecraft.gui.setScreen(this);
+                rebuildWidgets(); // Coming back only repositions: show what changed.
+                }, Component.translatable("slopmatica.storage.custom.reset.confirm"), Component.translatable("slopmatica.storage.custom.reset.detail"))))
+                    .tooltip(Tooltip.create(Component.translatable("slopmatica.storage.custom.reset.tooltip"))).width(150).build());
+            }
         }
         list = layout.addToContents(new Rows(minecraft));
 
@@ -125,11 +152,22 @@ public class StorageScanScreen extends Screen {
             minecraft.gui.setScreen(this);
             rebuildWidgets(); // Coming back only repositions: show what changed.
         }, Component.translatable("slopmatica.storage.clear.confirm"), Component.translatable("slopmatica.storage.clear.detail")))).width(130).build());
-        footer.addChild(Button.builder(Component.translatable("slopmatica.storage.replan"), b -> {
-            StorageScan.INSTANCE.replan();
-            keepScroll = true;
-            refresh();
-        }).tooltip(Tooltip.create(Component.translatable("slopmatica.storage.replan.tooltip"))).width(100).build());
+        if (!itemsTab) {
+            footer.addChild(Button.builder(Component.translatable("slopmatica.storage.auto_assign"), b -> {
+                StorageScan.INSTANCE.autoAssign(minecraft);
+                keepScroll = true;
+                refresh();
+            }).tooltip(Tooltip.create(Component.translatable("slopmatica.storage.auto_assign.tooltip"))).width(100).build());
+        }
+        boolean rescanning = !StorageScan.INSTANCE.rescanLeft().isEmpty();
+        footer.addChild(Button.builder(Component.translatable(rescanning ? "slopmatica.storage.rescan.stop" : "slopmatica.storage.rescan"), b -> {
+            if (rescanning) {
+                StorageScan.INSTANCE.stopRescan();
+            } else {
+                StorageScan.INSTANCE.startRescan(minecraft);
+            }
+            rebuildWidgets();
+        }).tooltip(Tooltip.create(Component.translatable("slopmatica.storage.rescan.tooltip"))).width(100).build());
         footer.addChild(Button.builder(CommonComponents.GUI_DONE, b -> onClose()).width(100).build());
 
         header.visitWidgets(this::addRenderableWidget);
@@ -151,6 +189,21 @@ public class StorageScanScreen extends Screen {
             ? Component.translatable(StorageScan.INSTANCE.on() ? "slopmatica.storage.empty_on" : "slopmatica.storage.empty_off").withColor(DETAIL_COLOR)
             : Component.translatable("slopmatica.storage.summary", boxes.size(), totals.size(), stacks, slots, boxes.size() - used).withColor(DETAIL_COLOR));
 
+        if (itemsTab) {
+            String q = search.trim().toLowerCase(Locale.ROOT);
+            List<Row> rows = new ArrayList<>();
+            totals.stream()
+                .filter(t -> q.isEmpty() || new ItemStack(t.item()).getHoverName().getString().toLowerCase(Locale.ROOT).contains(q) || t.id().contains(q))
+                .sorted(java.util.Comparator.comparing((Total t) -> new ItemStack(t.item()).getHoverName().getString().toLowerCase(Locale.ROOT)))
+                .forEach(t -> rows.add(new FindRow(t)));
+            planLine.setMessage(Component.translatable("slopmatica.storage.find.hint", rows.size()).withColor(DETAIL_COLOR));
+            double scroll = list.scrollAmount();
+            list.replaceEntries(rows);
+            list.setScrollAmount(keepScroll ? scroll : 0);
+            keepScroll = false;
+            layout.arrangeElements();
+            return;
+        }
         StorageScan.Plan plan = StorageScan.INSTANCE.plan(minecraft);
         // Where each group goes: the marked containers holding a piece of it.
         Map<Integer, List<String>> placed = new HashMap<>();
@@ -161,9 +214,11 @@ public class StorageScanScreen extends Screen {
             String where = b == null || b.pos() == null ? key : b.pos().get(0) + " " + b.pos().get(1) + " " + b.pos().get(2);
             placed.computeIfAbsent(p.group(), k -> new ArrayList<>()).add(where + (p.parts() > 1 ? "  (" + p.part() + "/" + p.parts() + ")" : ""));
         }));
-        int needMore = plan.result().unplaced().stream().mapToInt(g -> (plan.groups().get(g).stacks() + CHEST_SLOTS - 1) / CHEST_SLOTS).sum();
+        int needMore = plan.result().unplaced().stream().mapToInt(g -> (StoragePlan.withRoom(plan.groups().get(g).stacks()) + CHEST_SLOTS - 1) / CHEST_SLOTS).sum();
         if (plan.bins().isEmpty()) {
             planLine.setMessage(Component.translatable("slopmatica.storage.plan.none").withColor(DETAIL_COLOR));
+        } else if (!plan.result().unplaced().isEmpty() && !plan.result().spare().isEmpty()) {
+            planLine.setMessage(Component.translatable("slopmatica.storage.plan.unassigned", plan.bins().size(), plan.result().unplaced().size()).withColor(0xFFFFC040));
         } else if (needMore > 0) {
             planLine.setMessage(Component.translatable("slopmatica.storage.plan.short", plan.bins().size(), needMore).withColor(0xFFFF8060));
         } else if (!plan.outgrown().isEmpty()) {
@@ -245,7 +300,7 @@ public class StorageScanScreen extends Screen {
             this.placed = placed;
             this.outgrown = outgrown;
             int stacks = group.stacks();
-            int chests = (stacks + CHEST_SLOTS - 1) / CHEST_SLOTS;
+            int chests = (StoragePlan.withRoom(stacks) + CHEST_SLOTS - 1) / CHEST_SLOTS; // With room to grow.
             this.detail = Component.translatable("slopmatica.storage.group_detail",
                 Component.translatable(stacks == 1 ? "slopmatica.storage.stack" : "slopmatica.storage.stacks", stacks),
                 Component.translatable(chests == 1 ? "slopmatica.storage.chest" : "slopmatica.storage.chests", chests),
@@ -378,6 +433,61 @@ public class StorageScanScreen extends Screen {
             if (event.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT && !removed) {
                 returnScroll = list.scrollAmount();
                 minecraft.gui.setScreen(StorageGroupEditScreen.move(StorageScanScreen.this, total, groupNames));
+                return true;
+            }
+            return super.mouseClicked(event, doubleClick);
+        }
+
+        @Override
+        public Component getNarration() {
+            return Component.literal(stack.getHoverName().getString() + ", " + detail);
+        }
+    }
+
+    /** Items tab: one stored item; click to outline the containers holding it (click again to stop). */
+    private class FindRow extends Row {
+        private final Total total;
+        private final ItemStack stack;
+        private final String detail;
+
+        FindRow(Total total) {
+            this.total = total;
+            this.stack = new ItemStack(total.item());
+            this.detail = amount(total.count()) + "   " + Component.translatable("slopmatica.storage.in_boxes", total.boxes().size()).getString();
+        }
+
+        @Override
+        public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float a) {
+            int x = getContentX() + 4;
+            int y = getContentYMiddle();
+            boolean lit = StorageHighlight.INSTANCE.isItemOn(total.id());
+            graphics.item(stack, x, y - 8);
+            int right = getContentRight() - 18;
+            graphics.text(font, detail, right - font.width(detail), y - 4, DETAIL_COLOR);
+            int nameWidth = right - font.width(detail) - 12 - (x + 22);
+            graphics.text(font, font.plainSubstrByWidth(stack.getHoverName().getString(), Math.max(nameWidth, 20)), x + 22, y - 4, lit ? StorageHighlight.SOURCE : -1);
+            graphics.text(font, lit ? "◉" : "◎", getContentRight() - 11, y - 4, lit ? StorageHighlight.SOURCE : hovered ? 0xFFFFFFFF : REMOVED_COLOR);
+            if (hovered) {
+                List<Component> lines = new ArrayList<>();
+                lines.add(stack.getHoverName());
+                int shown = 0;
+                for (Box b : total.boxes()) {
+                    if (shown++ == 10) {
+                        lines.add(Component.translatable("slopmatica.storage.more", total.boxes().size() - 10).withColor(DETAIL_COLOR));
+                        break;
+                    }
+                    String where = b.pos() == null ? "" : b.pos().get(0) + " " + b.pos().get(1) + " " + b.pos().get(2) + "  ";
+                    lines.add(Component.literal(where + b.label() + "  ×" + b.items().get(total.id())).withColor(DETAIL_COLOR));
+                }
+                lines.add(Component.translatable(lit ? "slopmatica.storage.find.off" : "slopmatica.storage.find.on").withColor(0xFF70B0FF));
+                graphics.setTooltipForNextFrame(font, lines, Optional.empty(), mouseX, mouseY);
+            }
+        }
+
+        @Override
+        public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+            if (event.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
+                StorageHighlight.INSTANCE.toggleItem(total.id());
                 return true;
             }
             return super.mouseClicked(event, doubleClick);

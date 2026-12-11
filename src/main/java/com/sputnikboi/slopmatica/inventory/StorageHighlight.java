@@ -32,18 +32,23 @@ import org.jspecify.annotations.Nullable;
  * One storage group picked out in the world, for gathering it up ("move all my redstone over"): every scanned
  * container holding some of it is outlined (gold), the marked containers it's planned to go in are outlined
  * green, and inside containers the slots holding it (or a shulker box or bundle holding it) are lit up.
- * Turned on and off from the Storage Scan screen; follows the scan, so a container you empty stops glowing.
+ * Turned on and off from the Storage Management screen; follows the scan, so a container you empty stops glowing.
+ * Or one item, from the screen's Items tab: just the containers holding it. And while a rescan is on, every
+ * container still to be opened again is outlined blue.
  */
 public final class StorageHighlight {
     public static final StorageHighlight INSTANCE = new StorageHighlight();
     public static final int SOURCE = 0xFFFFC040;
     public static final int HOME = 0xFF60E070;
+    public static final int RESCAN = 0xFF40B0FF;
     private static final double RANGE = 96;
 
     /** The highlighted group's id (StorageGroups.Group.id), or null. */
     private @Nullable String groupId;
     /** Every item seen in it since it was turned on: it may all be in your inventory, mid-move, and gone from the scan. */
     private final Set<String> seen = new HashSet<>();
+    /** Or the one item being looked for (its id), or null. */
+    private @Nullable String itemId;
 
     private StorageHighlight() {
     }
@@ -62,22 +67,40 @@ public final class StorageHighlight {
 
     public void toggle(String id) {
         groupId = id.equals(groupId) ? null : id;
+        itemId = null;
+        seen.clear();
+    }
+
+    public boolean isItemOn(String id) {
+        return id.equals(itemId);
+    }
+
+    /** Shows (or stops showing) where one item is. */
+    public void toggleItem(String id) {
+        itemId = id.equals(itemId) ? null : id;
+        groupId = null;
         seen.clear();
     }
 
     public void off() {
         groupId = null;
+        itemId = null;
         seen.clear();
     }
 
     /** What's highlighted now: its name, items, an icon, and where it's meant to go. */
-    private record Active(Component name, Set<String> ids, ItemStack icon, List<String> homes) {
+    private record Active(Component name, Set<String> ids, ItemStack icon, List<String> homes, boolean item) {
         boolean home(String key) {
             return homes.contains(key);
         }
     }
 
     private @Nullable Active active(Minecraft mc) {
+        if (itemId != null && mc.level != null) {
+            net.minecraft.world.item.Item item = BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(itemId));
+            ItemStack stack = new ItemStack(item);
+            return new Active(stack.getHoverName(), Set.of(itemId), stack, List.of(), true);
+        }
         if (groupId == null || mc.level == null) {
             return null;
         }
@@ -86,22 +109,26 @@ public final class StorageHighlight {
             if (g.id().equals(groupId)) {
                 g.items().forEach(t -> seen.add(t.id()));
                 return new Active(g.name(), seen, g.items().isEmpty() ? new ItemStack(net.minecraft.world.item.Items.CHEST) : new ItemStack(g.items().get(0).item()),
-                    plan.homes(groupId));
+                    plan.homes(groupId), false);
             }
         }
         Component name = plan.names().get(groupId);
         if (name != null && !seen.isEmpty()) { // All of it carried off: still show where it goes.
             net.minecraft.world.item.Item item = BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(seen.iterator().next()));
-            return new Active(name, seen, new ItemStack(item), plan.homes(groupId));
+            return new Active(name, seen, new ItemStack(item), plan.homes(groupId), false);
         }
         return null; // The grouping changed under it, or the scan was cleared.
     }
 
-    /** Outlines, seen through walls: gold where the group is now, green where it's meant to go. */
+    /** Outlines, seen through walls: gold where the group is now, green where it's meant to go; blue: still to rescan. */
     public void submit(LevelRenderContext context) {
         Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) {
+            return;
+        }
         Active a = active(mc);
-        if (a == null) {
+        java.util.Set<String> rescan = StorageScan.INSTANCE.rescanLeft();
+        if (a == null && rescan.isEmpty()) {
             return;
         }
         String dim = mc.level.dimension().identifier().toString();
@@ -111,31 +138,43 @@ public final class StorageHighlight {
             if (b.pos() == null || !b.dim().equals(dim)) {
                 continue;
             }
-            boolean home = a.home(b.key());
-            boolean holds = !home && b.items().keySet().stream().anyMatch(a.ids()::contains);
-            if (!home && !holds) {
-                continue;
+            int color = 0;
+            if (a != null) {
+                boolean home = a.home(b.key());
+                if (home) {
+                    color = HOME;
+                } else if (b.items().keySet().stream().anyMatch(a.ids()::contains)) {
+                    color = SOURCE;
+                }
             }
-            BlockPos pos = new BlockPos(b.pos().get(0), b.pos().get(1), b.pos().get(2));
-            if (pos.distToCenterSqr(cam) > RANGE * RANGE) {
-                continue;
+            if (color == 0 && rescan.contains(b.key())) {
+                color = RESCAN;
             }
-            double x0 = pos.getX(), z0 = pos.getZ(), x1 = x0 + 1, z1 = z0 + 1;
-            BlockState state = mc.level.getBlockState(pos);
-            if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
-                BlockPos other = pos.relative(ChestBlock.getConnectedDirection(state));
-                x0 = Math.min(x0, other.getX());
-                z0 = Math.min(z0, other.getZ());
-                x1 = Math.max(x1, other.getX() + 1);
-                z1 = Math.max(z1, other.getZ() + 1);
+            if (color != 0) {
+                outline(context, mc, cam, width, b, color);
             }
-            int color = home ? HOME : SOURCE;
-            double fx0 = x0, fz0 = z0, fx1 = x1, fz1 = z1, y = pos.getY();
-            context.submitNodeCollector().submitCustomGeometry(context.poseStack(), SeeThroughLines.HIDDEN, (pose, buffer) ->
-                Selection.box(buffer, pose, cam, fx0, y, fz0, fx1, y + 1, fz1, 0.01, SeeThroughLines.fade(color, SeeThroughLines.HIDDEN_ALPHA), width));
-            context.submitNodeCollector().submitCustomGeometry(context.poseStack(), SeeThroughLines.VISIBLE, (pose, buffer) ->
-                Selection.box(buffer, pose, cam, fx0, y, fz0, fx1, y + 1, fz1, 0.01, SeeThroughLines.fade(color, SeeThroughLines.VISIBLE_ALPHA), width));
         }
+    }
+
+    private static void outline(LevelRenderContext context, Minecraft mc, Vec3 cam, float width, StorageScan.Box b, int color) {
+        BlockPos pos = new BlockPos(b.pos().get(0), b.pos().get(1), b.pos().get(2));
+        if (pos.distToCenterSqr(cam) > RANGE * RANGE) {
+            return;
+        }
+        double x0 = pos.getX(), z0 = pos.getZ(), x1 = x0 + 1, z1 = z0 + 1;
+        BlockState state = mc.level.getBlockState(pos);
+        if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
+            BlockPos other = pos.relative(ChestBlock.getConnectedDirection(state));
+            x0 = Math.min(x0, other.getX());
+            z0 = Math.min(z0, other.getZ());
+            x1 = Math.max(x1, other.getX() + 1);
+            z1 = Math.max(z1, other.getZ() + 1);
+        }
+        double fx0 = x0, fz0 = z0, fx1 = x1, fz1 = z1, y = pos.getY();
+        context.submitNodeCollector().submitCustomGeometry(context.poseStack(), SeeThroughLines.HIDDEN, (pose, buffer) ->
+            Selection.box(buffer, pose, cam, fx0, y, fz0, fx1, y + 1, fz1, 0.01, SeeThroughLines.fade(color, SeeThroughLines.HIDDEN_ALPHA), width));
+        context.submitNodeCollector().submitCustomGeometry(context.poseStack(), SeeThroughLines.VISIBLE, (pose, buffer) ->
+            Selection.box(buffer, pose, cam, fx0, y, fz0, fx1, y + 1, fz1, 0.01, SeeThroughLines.fade(color, SeeThroughLines.VISIBLE_ALPHA), width));
     }
 
     /**
@@ -190,25 +229,35 @@ public final class StorageHighlight {
     /** HUD, bottom left above the other boxes there: what's highlighted, and how many containers still hold it. */
     public void extractHud(GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
-        Active a = active(mc);
-        if (a == null || mc.player == null || mc.gui.screen() != null) {
+        if (mc.player == null || mc.gui.screen() != null) {
             return;
-        }
-        int left = 0;
-        for (StorageScan.Box b : StorageScan.INSTANCE.boxes(mc)) {
-            if (!a.home(b.key()) && b.items().keySet().stream().anyMatch(a.ids()::contains)) {
-                left++;
-            }
         }
         int y = g.guiHeight() - 24
             - (com.sputnikboi.slopmatica.build.ReplaceBlock.INSTANCE.enabled() ? 24 : 0)
             - (com.sputnikboi.slopmatica.build.RemovalMarks.INSTANCE.count() > 0 ? 24 : 0)
             - (com.sputnikboi.slopmatica.build.SelectionLock.active() ? 24 : 0);
-        String text = Component.translatable("slopmatica.storage.highlight.hud", a.name(), left).getString();
-        ItemStack icon = a.icon();
+        Active a = active(mc);
+        if (a != null) {
+            int left = 0;
+            for (StorageScan.Box b : StorageScan.INSTANCE.boxes(mc)) {
+                if (!a.home(b.key()) && b.items().keySet().stream().anyMatch(a.ids()::contains)) {
+                    left++;
+                }
+            }
+            String text = Component.translatable(a.item() ? "slopmatica.storage.find.hud" : "slopmatica.storage.highlight.hud", a.name(), left).getString();
+            box(g, mc, y, a.icon(), text, SOURCE);
+            y -= 24;
+        }
+        int rescan = StorageScan.INSTANCE.rescanLeft().size();
+        if (rescan > 0) {
+            box(g, mc, y, new ItemStack(net.minecraft.world.item.Items.CHEST), Component.translatable("slopmatica.storage.rescan.hud", rescan).getString(), RESCAN);
+        }
+    }
+
+    private static void box(GuiGraphicsExtractor g, Minecraft mc, int y, ItemStack icon, String text, int color) {
         int x = 4, w = 20 + mc.font.width(text) + 6;
         g.fill(x, y, x + w, y + 20, 0x90000000);
         g.item(icon, x + 2, y + 2);
-        g.text(mc.font, text, x + 21, y + 6, SOURCE);
+        g.text(mc.font, text, x + 21, y + 6, color);
     }
 }
