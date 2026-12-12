@@ -250,8 +250,9 @@ LISTING_SORTS: dict[str, bool] = {
 }
 SITE_USAGE_TTL = 30  # seconds a measured total of the data directory is trusted (plus what was written since)
 FEEDBACK_DIR = "feedback"  # <data>/feedback/<id>/log or schematic: a bug report's attachments
-FEEDBACK_ATTACHMENTS: dict[str, str] = {"log": "Game log", "schematic": "Schematic"}
+FEEDBACK_ATTACHMENTS: dict[str, str] = {"log": "Game log", "schematic": "Schematic", "storage": "Storage scan"}
 MAX_FEEDBACK_LOG = 5 * 1024 * 1024
+MAX_FEEDBACK_STORAGE = 5 * 1024 * 1024  # the mod's storage scan (what's in which container), JSON, usually gzipped
 MAX_FEEDBACK_SCHEMATIC = 20 * 1024 * 1024
 MAX_FEEDBACK_JSON = 64 * 1024  # a feedback body without attachments
 MAX_LOG_TEXT = 64 * 1024 * 1024  # a gzipped log may unpack to at most this much (checked while reading it)
@@ -1329,6 +1330,22 @@ ALTER TABLE posts ADD COLUMN group_folder TEXT NOT NULL DEFAULT '';
     # clears those and coarsens the other fields of older reports).
     11: """
 ALTER TABLE telemetry ADD COLUMN minutes INTEGER;
+""",
+    # 0.14.2: bug reports from the mod can carry its storage scan too (a third attachment kind).
+    12: """
+CREATE TABLE feedback_files_new (
+    feedback_id INTEGER NOT NULL REFERENCES feedback(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('log', 'schematic', 'storage')),
+    filename TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    created INTEGER NOT NULL,
+    PRIMARY KEY (feedback_id, kind)
+);
+INSERT INTO feedback_files_new(feedback_id, kind, filename, size, sha256, created)
+    SELECT feedback_id, kind, filename, size, sha256, created FROM feedback_files;
+DROP TABLE feedback_files;
+ALTER TABLE feedback_files_new RENAME TO feedback_files;
 """,
 }
 SCHEMA_VERSION = max(MIGRATIONS)
@@ -6542,10 +6559,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise ApiError(400, "the schematic is not a gzip file (every schematic format is gzipped NBT)")
         return name, data
 
+    def clean_storage(raw_name: str, data: bytes) -> tuple[str, bytes]:
+        """The mod's storage scan: a JSON object, plain or gzipped; at most MAX_FEEDBACK_STORAGE as sent."""
+        if len(data) > MAX_FEEDBACK_STORAGE:
+            raise ApiError(413, f"the storage scan must be at most {MAX_FEEDBACK_STORAGE // (1024 * 1024)} MiB",
+                           maxBytes=MAX_FEEDBACK_STORAGE)
+        text = data
+        if data.startswith(GZIP_MAGIC):
+            inflate = zlib.decompressobj(16 + zlib.MAX_WBITS)
+            try:
+                text = inflate.decompress(data, MAX_LOG_TEXT)
+            except zlib.error:
+                raise ApiError(400, "the storage scan is not a valid gzip file")
+            if inflate.unconsumed_tail or not inflate.eof:
+                raise ApiError(400, "the storage scan is not a valid gzip file, or unpacks to more than "
+                                    f"{MAX_LOG_TEXT // (1024 * 1024)} MiB")
+        try:
+            parsed = json.loads(text)
+        except ValueError:
+            raise ApiError(400, "the storage scan must be a JSON file")
+        if not isinstance(parsed, dict):
+            raise ApiError(400, "the storage scan must be a JSON object")
+        name = attachment_name(raw_name, "storage.json")
+        if data.startswith(GZIP_MAGIC) and not name.lower().endswith(".gz"):
+            name += ".gz"
+        return name, data
+
     @app.post("/api/feedback")
     async def feedback_submit(request: Request) -> JSONResponse:
         """JSON, or multipart/form-data with the same fields as text parts plus optional file parts log and
-        schematic. Login optional (bearer token or session cookie)."""
+        schematic (and storage: the mod's storage scan). Login optional (bearer token or session cookie)."""
         if request.headers.get("authorization"):
             user: User | None = authenticate(request, mutating=True)
         else:
@@ -6556,7 +6599,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ctype = request.headers.get("content-type", "")
         uploads: dict[str, tuple[str, bytes]] = {}
         if ctype.split(";")[0].strip().lower() == "multipart/form-data":
-            raw, _, _ = await read_capped(request, MAX_FEEDBACK_LOG + MAX_FEEDBACK_SCHEMATIC + MAX_FEEDBACK_JSON)
+            raw, _, _ = await read_capped(request, MAX_FEEDBACK_LOG + MAX_FEEDBACK_SCHEMATIC + MAX_FEEDBACK_STORAGE + MAX_FEEDBACK_JSON)
             data: Any
             data, uploads = parse_multipart(raw, ctype)
             if isinstance(data.get("log"), str) and "log" not in uploads:  # the log sent as a plain text field
@@ -6583,7 +6626,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         mc_version = clean_short(body.mcVersion, "mcVersion", MAX_FEEDBACK_VERSION_LEN)
         contact = clean_short(body.contact, "contact", MAX_CONTACT_LEN)
         attachments: list[tuple[str, str, bytes]] = []  # (kind, file name, bytes)
-        for kind, clean in (("log", clean_log), ("schematic", clean_attached_schematic)):
+        for kind, clean in (("log", clean_log), ("schematic", clean_attached_schematic), ("storage", clean_storage)):
             name, content = uploads.get(kind, ("", b""))
             if content:  # a browser sends an empty part for a file input left empty
                 attachments.append((kind, *clean(name, content)))
@@ -6651,7 +6694,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         admin_only(request, mutating=False)
         a = find_attachment(feedback_id, kind)
         gz = a["filename"].lower().endswith(".gz")
-        media = "application/octet-stream" if kind == "schematic" or gz else "text/plain; charset=utf-8"
+        media = ("application/octet-stream" if kind == "schematic" or gz
+                 else "application/json" if kind == "storage" else "text/plain; charset=utf-8")
         return FileResponse(store.feedback_file(feedback_id, kind), media_type=media, filename=a["filename"],
                             headers={"X-Sha256": a["sha256"], "Cache-Control": "private, no-cache"})
 

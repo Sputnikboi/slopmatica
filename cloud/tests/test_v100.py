@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 from slopmatica_cloud import __version__, images
 from slopmatica_cloud.app import (
-    FEEDBACK_ATTACHMENT_DAYS, FEEDBACK_IP_LIMIT, MAX_BOARD_LIMIT, MAX_FEEDBACK_LOG, MAX_FEEDBACK_SCHEMATIC, MIGRATIONS,
+    FEEDBACK_ATTACHMENT_DAYS, FEEDBACK_IP_LIMIT, MAX_BOARD_LIMIT, MAX_FEEDBACK_LOG, MAX_FEEDBACK_SCHEMATIC, MAX_FEEDBACK_STORAGE, MIGRATIONS,
     SCHEMA_VERSION, Settings, sha256_hex,
 )
 
@@ -709,3 +709,20 @@ def test_new_pages_under_a_root_path(make_client, mojang):
     for html in pages:
         for attr in re.findall(r'(?:href|src|action)="([^"]*)"', html):
             assert attr.startswith(prefix + "/") or attr.startswith(("https://", "http://box.")), attr
+
+
+def test_feedback_with_storage_scan(gated, ppl):
+    """0.14.2: the mod attaches its storage scan (what's in which container), JSON, gzipped."""
+    c, a = gated, ppl.alice
+    scan = json.dumps({"boxes": {"minecraft:overworld 1 2 3": {"items": {"minecraft:ominous_bottle": 3}}}}).encode()
+    f = send_report(c, a.h, files={"storage": ("storage.json.gz", gzip.compress(scan), "application/gzip")})
+    assert [(x["kind"], x["filename"]) for x in f["attachments"]] == [("storage", "storage.json.gz")]
+    r = c.get(f"/api/feedback/{f['id']}/attachments/storage", headers=ppl.admin.h)
+    assert r.status_code == 200 and gzip.decompress(r.content) == scan
+    assert r.headers["content-type"] == "application/octet-stream"
+    plain = send_report(c, a.h, files={"storage": ("scan.json", scan, "application/json")})
+    r = c.get(f"/api/feedback/{plain['id']}/attachments/storage", headers=ppl.admin.h)
+    assert r.content == scan and r.headers["content-type"].startswith("application/json")
+    for part in (("s.json", b"not json", "x"), ("s.json", b"[1, 2]", "x"), ("s.json.gz", b"\x1f\x8bnope", "x")):
+        send_report(c, a.h, status=400, files={"storage": part})
+    send_report(c, a.h, status=413, files={"storage": ("s.json", b"{" + b" " * MAX_FEEDBACK_STORAGE + b"}", "x")})
