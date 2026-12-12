@@ -132,6 +132,12 @@ public final class StorageScan {
         });
     }
 
+    /** This world's or server's scan file (for bug reports), or null when there's none. */
+    public @Nullable Path file(Minecraft mc) {
+        load(mc);
+        return loadedFile != null && Files.isRegularFile(loadedFile) ? loadedFile : null;
+    }
+
     public boolean on() {
         return SlopmaticaConfig.get().storageScan;
     }
@@ -635,7 +641,10 @@ public final class StorageScan {
                 continue;
             }
             BlockPos pos = new BlockPos(b.pos().get(0), b.pos().get(1), b.pos().get(2));
-            if (!mc.level.hasChunk(pos.getX() >> 4, pos.getZ() >> 4)) {
+            // Only close by, in a chunk the client really has: ClientLevel.hasChunk is always true, and an unloaded
+            // chunk reads as empty, which wiped whole scans when their chunks unloaded (0.58.0-0.59.0).
+            if (mc.player == null || pos.distToCenterSqr(mc.player.position()) > 64 * 64
+                || mc.level.getChunkSource().getChunk(pos.getX() >> 4, pos.getZ() >> 4, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) == null) {
                 continue; // Out of sight: can't tell.
             }
             if (!(mc.level.getBlockEntity(pos) instanceof net.minecraft.world.Container)) {

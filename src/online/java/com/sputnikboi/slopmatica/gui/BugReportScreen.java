@@ -41,7 +41,7 @@ public class BugReportScreen extends Screen {
     private final @Nullable Screen parent;
     private String type = "bug";
     private String message = "";
-    private boolean attachLog = true, attachSchematic = true;
+    private boolean attachLog = true, attachSchematic = true, attachStorage = true;
     private boolean anonymous = anonymousChoice || !CloudSync.INSTANCE.loggedIn();
     private String status = "";
     private boolean sending;
@@ -84,6 +84,14 @@ public class BugReportScreen extends Screen {
             .tooltip(Tooltip.create(Component.translatable("slopmatica.report.attach_schematic.tooltip")))
             .onValueChange((c, v) -> attachSchematic = v).build());
         schem.active = file != null;
+        y += 22;
+        Path scan = com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.file(minecraft);
+        Checkbox storage = addRenderableWidget(Checkbox.builder(scan == null ? Component.translatable("slopmatica.report.no_storage")
+                : Component.translatable("slopmatica.report.attach_storage", com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.boxes(minecraft).size()), font)
+            .pos(left, y).selected(attachStorage && scan != null)
+            .tooltip(Tooltip.create(Component.translatable("slopmatica.report.attach_storage.tooltip")))
+            .onValueChange((c, v) -> attachStorage = v).build());
+        storage.active = scan != null;
         y += 22;
         boolean loggedIn = CloudSync.INSTANCE.loggedIn();
         Checkbox anon = addRenderableWidget(Checkbox.builder(Component.translatable("slopmatica.report.anonymous"), font).pos(left, y)
@@ -143,12 +151,13 @@ public class BugReportScreen extends Screen {
         status = Component.translatable("slopmatica.report.sending").getString();
         rebuildWidgets();
         Path file = attachSchematic ? schematic() : null;
+        Path scan = attachStorage ? com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.file(minecraft) : null;
         String t = type, m = message;
         boolean withLog = attachLog, anon = anonymous || !CloudSync.INSTANCE.loggedIn();
         CompletableFuture.runAsync(() -> {
             try {
                 String log = withLog ? redactedLog() : null;
-                BoardClient.INSTANCE.sendReport(t, m, Updates.modVersion(), SharedConstants.getCurrentVersion().name(), log, file, anon);
+                BoardClient.INSTANCE.sendReport(t, m, Updates.modVersion(), SharedConstants.getCurrentVersion().name(), log, file, scan, anon);
             } catch (Exception e) {
                 throw new RuntimeException(e.getMessage(), e);
             }

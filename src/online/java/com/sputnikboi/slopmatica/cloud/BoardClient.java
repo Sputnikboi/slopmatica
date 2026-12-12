@@ -169,7 +169,7 @@ public final class BoardClient {
      * @param anonymous sent without the login, and the schematic without its file name
      */
     public void sendReport(String type, String message, String modVersion, String mcVersion, @Nullable String log, @Nullable Path schematic,
-                           boolean anonymous) throws Exception {
+                           @Nullable Path storage, boolean anonymous) throws Exception {
         String boundary = "slopmatica-" + UUID.randomUUID();
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         field(body, boundary, "type", type);
@@ -188,6 +188,14 @@ public final class BoardClient {
             String name = schematic.getFileName().toString();
             file(body, boundary, "schematic", anonymous ? "build" + name.substring(Math.max(0, name.lastIndexOf('.'))) : name,
                 Files.readAllBytes(schematic));
+        }
+        if (storage != null && Files.isRegularFile(storage)) {
+            // The storage scan (what's in which container), gzipped; anonymous: without the server's address in its name.
+            ByteArrayOutputStream gz = new ByteArrayOutputStream();
+            try (GZIPOutputStream out = new GZIPOutputStream(gz)) {
+                out.write(Files.readAllBytes(storage));
+            }
+            file(body, boundary, "storage", anonymous ? "storage.json.gz" : storage.getFileName() + ".gz", gz.toByteArray());
         }
         body.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
         // Without a login the server asks for X-Requested-With (its guard against forged cross-site posts).

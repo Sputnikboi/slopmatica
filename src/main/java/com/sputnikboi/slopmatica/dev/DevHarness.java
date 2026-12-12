@@ -332,7 +332,8 @@ public final class DevHarness {
                 // storageplan: each marked container's label, as the plan has it now
                 var plan = com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.plan(mc);
                 plan.labels().forEach((k, v) -> LOGGER.info("dev storageplan {} -> {}", k, v.stream().map(net.minecraft.network.chat.Component::getString).toList()));
-                LOGGER.info("dev storageplan outgrown {} unplaced {}", plan.outgrown(), plan.result().unplaced());
+                LOGGER.info("dev storageplan boxes {} outgrown {} unplaced {}", com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.boxes(mc).size(),
+                    plan.outgrown(), plan.result().unplaced());
                 plan.groups().forEach(g -> LOGGER.info("dev storageplan group {} ({} stacks) {} -> {}", g.name().getString(), g.stacks(),
                     g.items().stream().map(com.sputnikboi.slopmatica.inventory.StorageGroups.Total::id).toList(), plan.homes(g.id())));
             } else if (step.startsWith("highlight ")) {
