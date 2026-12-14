@@ -30,6 +30,8 @@ import org.jspecify.annotations.Nullable;
  * {@code sortInventory} on, off by default) your own 27 inventory slots (the hotbar stays as it is). Off a slot, it sorts the container. Done with ordinary
  * slot clicks ({@link SortPlan}), so it works on any server.
  *
+ * <p>In a container marked to sort, the key on an item shows where it goes instead ({@link StorageHighlight#sendHome}).
+ *
  * <p>In creative, middle click on an item still copies it (vanilla); sorting happens on empty slots and
  * off the slots there.
  */
@@ -64,6 +66,10 @@ public final class ContainerSort {
         //#else
         Slot hovered = ((AbstractContainerScreenAccessor) screen).slopmatica$hoveredSlot();
         //#endif
+        if (hovered != null && hovered.hasItem() && StorageScan.INSTANCE.isSorting(StorageScan.INSTANCE.openKey())) {
+            StorageHighlight.INSTANCE.sendHome(mc, hovered.getItem()); // A container to sort: where does this go?
+            return true;
+        }
         if (hovered != null && hovered.hasItem() && mc.player.isCreative()) {
             return false; // Creative's middle click copies the item.
         }

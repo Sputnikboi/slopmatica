@@ -318,6 +318,18 @@ public final class DevHarness {
             } else if (step.equals("ignoreair")) {
                 PlacementManager.INSTANCE.selected().ifPresent(p -> p.setIgnoreAir(!p.ignoreAir()));
                 PlacementManager.INSTANCE.changed();
+            } else if (step.startsWith("namesearch ") && mc.player != null) {
+                // namesearch <text>: how many items the creative inventory's name search finds
+                LOGGER.info("dev namesearch {} -> {}", step.substring(11).trim(),
+                    mc.player.connection.searchTrees().creativeNameSearch().search(step.substring(11).trim()).size());
+            } else if (step.equals("tosort")) {
+                // tosort: the open container's To Sort button
+                com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.devToSort();
+            } else if (step.startsWith("sendhome ") && mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> hs) {
+                // sendhome <menu slot>: the sort key over that slot in a container to sort
+                var stack = hs.getMenu().slots.get(Integer.parseInt(step.substring(9).trim())).getItem();
+                com.sputnikboi.slopmatica.inventory.StorageHighlight.INSTANCE.sendHome(mc, stack);
+                LOGGER.info("dev sendhome {}", stack);
             } else if (step.startsWith("pick")) {
                 // pick [group name]: the open storage container's title click, then that group's button
                 com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.devPick(step.substring(4).trim());

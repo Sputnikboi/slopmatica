@@ -90,10 +90,15 @@ public final class StorageScan {
     private @Nullable String layoutFor;
     /** Containers the player left out of the scan (keys): never recorded, so not counted or planned for. */
     private java.util.Set<String> excluded = new java.util.LinkedHashSet<>();
+    /**
+     * Containers marked "to sort" (keys): scanned containers outside your storage whose contents are to be put away. Inside
+     * one, what has a home is lit up, and the sort key on an item shows where it goes.
+     */
+    private java.util.Set<String> sorting = new java.util.LinkedHashSet<>();
 
-    /** The saved file: the boxes, the removed items, the layout, the excluded containers. */
+    /** The saved file: the boxes, the removed items, the layout, the excluded containers, the containers to sort. */
     private record Saved(Map<String, Box> boxes, List<String> removed, @Nullable Map<String, List<Placed>> layout, @Nullable List<String> excluded,
-                         @Nullable String layoutFor) {
+                         @Nullable String layoutFor, @Nullable List<String> sorting) {
     }
     private @Nullable Path loadedFile;
     private @Nullable String openKey;
@@ -160,6 +165,7 @@ public final class StorageScan {
         removed.clear();
         layout.clear();
         rescan.clear();
+        sorting.clear();
         changed();
     }
 
@@ -292,6 +298,7 @@ public final class StorageScan {
             excluded.add(key);
             boxes.remove(key);
             layout.remove(key);
+            sorting.remove(key);
         }
         changed();
     }
@@ -313,8 +320,45 @@ public final class StorageScan {
         boxes.put(key, new Box(b.dim(), b.pos(), b.label(), b.slots(), b.items(), b.storage() > 0 ? 0 : System.currentTimeMillis()));
         if (b.storage() > 0) {
             layout.remove(key); // Unmarked: what it was given has no home now.
+        } else {
+            sorting.remove(key); // Storage now: nothing in it to put away.
         }
         changed();
+    }
+
+    public boolean isSorting(@Nullable String key) {
+        return key != null && sorting.contains(key);
+    }
+
+    /** Containers marked to sort. */
+    public java.util.Set<String> sorting() {
+        return java.util.Collections.unmodifiableSet(sorting);
+    }
+
+    /** Marks a scanned container outside your storage as one to sort (or not). */
+    public void toggleSorting(String key) {
+        if (!sorting.remove(key)) {
+            if (isStorage(key) || excluded.contains(key) || ENDER.equals(key)) {
+                return;
+            }
+            sorting.add(key);
+        }
+        changed();
+    }
+
+    /**
+     * The group an item belongs to, and where it's meant to go: the sort key on an item in a container to sort.
+     * Null when no group holds it (taken out of the scan).
+     */
+    public StorageGroups.@Nullable Group groupOf(Minecraft mc, String itemId) {
+        for (StorageGroups.Group g : plan(mc).groups()) {
+            for (StorageGroups.Total t : g.items()) {
+                if (t.id().equals(itemId)) {
+                    return g;
+                }
+            }
+        }
+        return null;
     }
 
     /** The plan for this world's storage, worked out again only when something changed. */
@@ -436,9 +480,20 @@ public final class StorageScan {
         int x = acc.slopmatica$leftPos() + acc.slopmatica$imageWidth() - 72;
         int y = Math.max(0, acc.slopmatica$topPos() - 22);
         StoragePicker[] picker = new StoragePicker[1];
+        // A container outside your storage (a farm's output, a dump chest) marked to be put away.
+        net.minecraft.client.gui.components.Button sort = net.minecraft.client.gui.components.Button.builder(sortLabel(key), b -> {
+            toggleSorting(key);
+            b.setMessage(sortLabel(key));
+        }).bounds(x - 92 - 76, y, 72, 20).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("slopmatica.storage.to_sort.tooltip"))).build();
+        Runnable sortShown = () -> {
+            com.sputnikboi.slopmatica.mc.Mc.setVisible(sort, !isStorage(key) && !isExcluded(key));
+            sort.setMessage(sortLabel(key));
+        };
+        sortShown.run();
         net.minecraft.client.gui.components.Button mark = net.minecraft.client.gui.components.Button.builder(markLabel(key), b -> {
             toggleStorage(key);
             b.setMessage(markLabel(key));
+            sortShown.run();
             retitle(mc, screen, key);
             picker[0].setOpen(false);
         }).bounds(x, y, 72, 20).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("slopmatica.storage.mark.tooltip"))).build();
@@ -449,15 +504,36 @@ public final class StorageScan {
             b.setMessage(scanLabel(key));
             mark.setMessage(markLabel(key));
             mark.active = !isExcluded(key);
+            sortShown.run();
             retitle(mc, screen, key);
             picker[0].setOpen(false);
         }).bounds(x - 92, y, 88, 20).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("slopmatica.storage.scanned_here.tooltip"))).build();
         var widgets = net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen);
+        widgets.add(sort);
         widgets.add(scan);
         widgets.add(mark);
+        openSort = sort;
         picker[0] = StoragePicker.attach(mc, screen, key, () -> retitle(mc, screen, key));
         openPicker = picker[0];
         retitle(mc, screen, key);
+    }
+
+    /** The open container's To Sort button (dev harness), or null. */
+    private net.minecraft.client.gui.components.@Nullable Button openSort;
+
+    /** Dev harness: presses the open container's To Sort button. */
+    public void devToSort() {
+        String k = openKey;
+        if (openSort != null && k != null) {
+            toggleSorting(k);
+            openSort.setMessage(sortLabel(k));
+        }
+    }
+
+    private Component sortLabel(String key) {
+        return isSorting(key)
+            ? Component.translatable("slopmatica.storage.to_sort.on").withColor(0xFFFFA040)
+            : Component.translatable("slopmatica.storage.to_sort");
     }
 
     /** The open container's category picker (dev harness), or null. */
@@ -657,6 +733,7 @@ public final class StorageScan {
         gone.forEach(boxes::remove);
         gone.forEach(layout::remove);
         gone.forEach(rescan::remove); // What a broken storage container was given has no home now.
+        gone.forEach(sorting::remove);
         contentsChanged();
     }
 
@@ -695,6 +772,7 @@ public final class StorageScan {
         layoutFor = null;
         rescan.clear();
         excluded = new java.util.LinkedHashSet<>();
+        sorting = new java.util.LinkedHashSet<>();
         version++;
         if (file == null || !Files.isRegularFile(file)) {
             return;
@@ -716,6 +794,9 @@ public final class StorageScan {
                 if (saved.excluded() != null) {
                     excluded.addAll(saved.excluded());
                 }
+                if (saved.sorting() != null) {
+                    sorting.addAll(saved.sorting());
+                }
             } else { // 0.51-0.53: just the boxes.
                 Map<String, Box> read = GSON.fromJson(json, new TypeToken<LinkedHashMap<String, Box>>() { }.getType());
                 if (read != null) {
@@ -735,7 +816,7 @@ public final class StorageScan {
         try {
             Files.createDirectories(file.getParent());
             Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(tmp, GSON.toJson(new Saved(boxes, List.copyOf(removed), layout, List.copyOf(excluded), layoutFor)));
+            Files.writeString(tmp, GSON.toJson(new Saved(boxes, List.copyOf(removed), layout, List.copyOf(excluded), layoutFor, List.copyOf(sorting))));
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (Exception e) {
             LOGGER.warn("Couldn't save the storage scan {}", file, e);

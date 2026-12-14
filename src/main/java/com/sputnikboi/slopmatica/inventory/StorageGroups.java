@@ -212,7 +212,14 @@ public final class StorageGroups {
         if (minecraft.player == null || minecraft.level == null) {
             return out;
         }
-        CreativeModeTabs.tryRebuildTabContents(minecraft.player.connection.enabledFeatures(), false, minecraft.level.registryAccess());
+        // As the creative screen does it, search included: only the screen's own rebuild refreshes the name search,
+        // and only when the tabs actually change, so building them first here left it empty (0.51-0.59). Same
+        // operator flag as the screen, so the two don't keep rebuilding each other.
+        var registries = minecraft.level.registryAccess();
+        boolean op = minecraft.player.canUseGameMasterBlocks() && minecraft.options.operatorItemsTab().get();
+        if (CreativeModeTabs.tryRebuildTabContents(minecraft.player.connection.enabledFeatures(), op, registries)) {
+            minecraft.player.connection.searchTrees().updateCreativeTooltips(registries, List.copyOf(CreativeModeTabs.searchTab().getDisplayItems()));
+        }
         // The creative menu's own order: an item's first tab is its home (white wool is Colored Blocks,
         // though the Redstone tab lists it too for sculk sensors).
         List<CreativeModeTab> order = new ArrayList<>();

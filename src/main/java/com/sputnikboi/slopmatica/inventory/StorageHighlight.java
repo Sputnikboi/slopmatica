@@ -35,6 +35,9 @@ import org.jspecify.annotations.Nullable;
  * Turned on and off from the Storage Management screen; follows the scan, so a container you empty stops glowing.
  * Or one item, from the screen's Items tab: just the containers holding it. And while a rescan is on, every
  * container still to be opened again is outlined blue.
+ *
+ * <p>In a container marked to sort, what has a home is lit (green; red: no home yet), and the sort key on an item
+ * shows just where its group goes: the green outlines, without the gold ones.
  */
 public final class StorageHighlight {
     public static final StorageHighlight INSTANCE = new StorageHighlight();
@@ -49,6 +52,8 @@ public final class StorageHighlight {
     private final Set<String> seen = new HashSet<>();
     /** Or the one item being looked for (its id), or null. */
     private @Nullable String itemId;
+    /** The group is being put away from a container to sort: only where it goes is outlined. */
+    private boolean homeOnly;
 
     private StorageHighlight() {
     }
@@ -66,7 +71,8 @@ public final class StorageHighlight {
     }
 
     public void toggle(String id) {
-        groupId = id.equals(groupId) ? null : id;
+        groupId = id.equals(groupId) && !homeOnly ? null : id;
+        homeOnly = false;
         itemId = null;
         seen.clear();
     }
@@ -79,17 +85,48 @@ public final class StorageHighlight {
     public void toggleItem(String id) {
         itemId = id.equals(itemId) ? null : id;
         groupId = null;
+        homeOnly = false;
         seen.clear();
     }
 
+    /**
+     * The sort key on an item in a container to sort: outlines where its group goes (again: stops). Says why not
+     * when it has nowhere to go yet.
+     */
+    public void sendHome(Minecraft mc, ItemStack stack) {
+        if (mc.player == null) {
+            return;
+        }
+        StorageGroups.Group g = StorageScan.INSTANCE.groupOf(mc, BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+        if (g == null) {
+            mc.player.sendOverlayMessage(Component.translatable("slopmatica.storage.put_away.unknown", stack.getHoverName()));
+            return;
+        }
+        List<String> homes = StorageScan.INSTANCE.plan(mc).homes(g.id());
+        if (homes.isEmpty()) {
+            mc.player.sendOverlayMessage(Component.translatable("slopmatica.storage.put_away.no_home", g.name()));
+            return;
+        }
+        if (homeOnly && g.id().equals(groupId)) {
+            off();
+            return;
+        }
+        groupId = g.id();
+        itemId = null;
+        homeOnly = true;
+        seen.clear();
+        mc.player.sendOverlayMessage(Component.translatable("slopmatica.storage.put_away.message", g.name(), homes.size()));
+    }
+
     public void off() {
+        homeOnly = false;
         groupId = null;
         itemId = null;
         seen.clear();
     }
 
     /** What's highlighted now: its name, items, an icon, and where it's meant to go. */
-    private record Active(Component name, Set<String> ids, ItemStack icon, List<String> homes, boolean item) {
+    private record Active(Component name, Set<String> ids, ItemStack icon, List<String> homes, boolean item, boolean homeOnly) {
         boolean home(String key) {
             return homes.contains(key);
         }
@@ -99,7 +136,7 @@ public final class StorageHighlight {
         if (itemId != null && mc.level != null) {
             net.minecraft.world.item.Item item = BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(itemId));
             ItemStack stack = new ItemStack(item);
-            return new Active(stack.getHoverName(), Set.of(itemId), stack, List.of(), true);
+            return new Active(stack.getHoverName(), Set.of(itemId), stack, List.of(), true, false);
         }
         if (groupId == null || mc.level == null) {
             return null;
@@ -109,13 +146,13 @@ public final class StorageHighlight {
             if (g.id().equals(groupId)) {
                 g.items().forEach(t -> seen.add(t.id()));
                 return new Active(g.name(), seen, g.items().isEmpty() ? new ItemStack(net.minecraft.world.item.Items.CHEST) : new ItemStack(g.items().get(0).item()),
-                    plan.homes(groupId), false);
+                    plan.homes(groupId), false, homeOnly);
             }
         }
         Component name = plan.names().get(groupId);
         if (name != null && !seen.isEmpty()) { // All of it carried off: still show where it goes.
             net.minecraft.world.item.Item item = BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(seen.iterator().next()));
-            return new Active(name, seen, new ItemStack(item), plan.homes(groupId), false);
+            return new Active(name, seen, new ItemStack(item), plan.homes(groupId), false, homeOnly);
         }
         return null; // The grouping changed under it, or the scan was cleared.
     }
@@ -143,7 +180,7 @@ public final class StorageHighlight {
                 boolean home = a.home(b.key());
                 if (home) {
                     color = HOME;
-                } else if (b.items().keySet().stream().anyMatch(a.ids()::contains)) {
+                } else if (!a.homeOnly() && b.items().keySet().stream().anyMatch(a.ids()::contains)) {
                     color = SOURCE;
                 }
             }
@@ -183,8 +220,7 @@ public final class StorageHighlight {
      */
     private static void draw(Screen screen, GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
         Minecraft mc = Minecraft.getInstance();
-        Active a = INSTANCE.active(mc);
-        if (a == null || mc.player == null) {
+        if (mc.player == null) {
             return;
         }
         AbstractContainerScreen<?> container = (AbstractContainerScreen<?>) screen;
@@ -192,9 +228,24 @@ public final class StorageHighlight {
             return; // A furnace, crafting table...: nothing to gather from.
         }
         String key = StorageScan.INSTANCE.openKey();
-        boolean home = key != null && a.home(key);
         var acc = (AbstractContainerScreenAccessor) screen;
         int left = acc.slopmatica$leftPos(), top = acc.slopmatica$topPos();
+        if (StorageScan.INSTANCE.isSorting(key)) {
+            // To sort: faint green on what has a home to go to, faint red on what hasn't (yet).
+            Set<String> homed = INSTANCE.homed(mc);
+            for (Slot slot : container.getMenu().slots) {
+                if (!(slot.container instanceof Inventory) && slot.hasItem()) {
+                    int x = left + slot.x, y = top + slot.y;
+                    boolean has = homed.contains(BuiltInRegistries.ITEM.getKey(slot.getItem().getItem()).toString());
+                    g.fill(x, y, x + 16, y + 16, has ? 0x3060E070 : 0x40FF4040);
+                }
+            }
+        }
+        Active a = INSTANCE.active(mc);
+        if (a == null) {
+            return;
+        }
+        boolean home = key != null && a.home(key);
         for (Slot slot : container.getMenu().slots) {
             boolean mine = slot.container instanceof Inventory;
             if (mine != home || !holds(slot.getItem(), a.ids())) {
@@ -208,6 +259,25 @@ public final class StorageHighlight {
             g.fill(x - 1, y, x, y + 16, color);
             g.fill(x + 16, y, x + 17, y + 16, color);
         }
+    }
+
+    private StorageScan.@Nullable Plan homedFor;
+    private Set<String> homed = Set.of();
+
+    /** Items whose group has somewhere to go. */
+    private Set<String> homed(Minecraft mc) {
+        StorageScan.Plan plan = StorageScan.INSTANCE.plan(mc);
+        if (plan != homedFor) {
+            Set<String> out = new HashSet<>();
+            for (StorageGroups.Group grp : plan.groups()) {
+                if (!plan.homes(grp.id()).isEmpty()) {
+                    grp.items().forEach(t -> out.add(t.id()));
+                }
+            }
+            homed = out;
+            homedFor = plan;
+        }
+        return homed;
     }
 
     /** The stack is one of the items, or a shulker box or bundle with one inside. */
@@ -244,8 +314,10 @@ public final class StorageHighlight {
                     left++;
                 }
             }
-            String text = Component.translatable(a.item() ? "slopmatica.storage.find.hud" : "slopmatica.storage.highlight.hud", a.name(), left).getString();
-            box(g, mc, y, a.icon(), text, SOURCE);
+            String text = a.homeOnly()
+                ? Component.translatable("slopmatica.storage.put_away.hud", a.name(), a.homes().size()).getString()
+                : Component.translatable(a.item() ? "slopmatica.storage.find.hud" : "slopmatica.storage.highlight.hud", a.name(), left).getString();
+            box(g, mc, y, a.icon(), text, a.homeOnly() ? HOME : SOURCE);
             y -= 24;
         }
         int rescan = StorageScan.INSTANCE.rescanLeft().size();
