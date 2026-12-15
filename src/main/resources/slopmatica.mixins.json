@@ -18,6 +18,7 @@
     "RenderSetupAccessor",
     "RenderTypeAccessor",
     "TextureBindingAccessor",
+    "ToastManagerMixin",
     "view.CameraMixin",
     "view.GameRendererMixin",
     "view.KeyboardInputMixin",

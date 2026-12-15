@@ -110,6 +110,7 @@ public final class DevHarness {
                     case "split" -> new com.sputnikboi.slopmatica.gui.SplitScreen(null, PlacementManager.INSTANCE.selected().orElseThrow());
                     case "profiles" -> com.sputnikboi.slopmatica.online.Online.profiles(null);
                     case "storage" -> new com.sputnikboi.slopmatica.gui.StorageScanScreen(null);
+                    case "viewscreen" -> new com.sputnikboi.slopmatica.view.PlacementViewScreen();
                     case "fruitbowl" -> com.sputnikboi.slopmatica.online.Online.fruitbowlPack(null);
                     case "board" -> com.sputnikboi.slopmatica.online.Online.boardBrowser(null);
                     case "report" -> com.sputnikboi.slopmatica.online.Online.bugReport(null);
@@ -322,6 +323,23 @@ public final class DevHarness {
                 // namesearch <text>: how many items the creative inventory's name search finds
                 LOGGER.info("dev namesearch {} -> {}", step.substring(11).trim(),
                     mc.player.connection.searchTrees().creativeNameSearch().search(step.substring(11).trim()).size());
+            } else if (step.equals("easyplace")) {
+                // easyplace: a right click with Easy Place on (true: it handled it, so vanilla didn't place)
+                var tf = com.sputnikboi.slopmatica.verify.SchematicRaycast.visibleTransforms(mc.level);
+                LOGGER.info("dev easyplace ray {} enabled {} hit {}", com.sputnikboi.slopmatica.verify.SchematicRaycast.traceAll(mc.level, tf, mc.player.getEyePosition(),
+                    mc.player.getViewVector(1.0F), mc.player.blockInteractionRange()), com.sputnikboi.slopmatica.build.EasyPlace.INSTANCE.enabled(),
+                    mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult bh ? bh.getType() + " " + bh.getBlockPos().toShortString() + " " + bh.getDirection() : mc.hitResult);
+                LOGGER.info("dev easyplace -> {}", com.sputnikboi.slopmatica.build.EasyPlace.INSTANCE.tryUse(mc));
+            } else if (step.equals("layers")) {
+                var l = com.sputnikboi.slopmatica.placement.Layers.INSTANCE;
+                LOGGER.info("dev layers: {} {} missing here {} above {}", l.mode(), l.layer(),
+                    com.sputnikboi.slopmatica.verify.AutoLayer.devMissing(mc, l.layer(), true), com.sputnikboi.slopmatica.verify.AutoLayer.devMissing(mc, l.layer() + 1, false));
+            } else if (step.startsWith("setlayer ")) {
+                // setlayer <ALL|SINGLE|BELOW|ABOVE> <y>
+                String[] parts = step.split(" ");
+                var l = com.sputnikboi.slopmatica.placement.Layers.INSTANCE;
+                l.setMode(com.sputnikboi.slopmatica.placement.Layers.Mode.valueOf(parts[1]), Integer.parseInt(parts[2]));
+                l.setLayer(Integer.parseInt(parts[2]));
             } else if (step.equals("tosort")) {
                 // tosort: the open container's To Sort button
                 com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.devToSort();
@@ -371,7 +389,7 @@ public final class DevHarness {
                 LOGGER.info("dev marks: {}", com.sputnikboi.slopmatica.build.RemovalMarks.INSTANCE.count());
             } else if (step.equals("selinfo")) {
                 var sel = com.sputnikboi.slopmatica.build.Selection.INSTANCE;
-                LOGGER.info("dev selection: box {} parts {}", sel.box(), sel.parts());
+                LOGGER.info("dev selection: box {} frame {} parts {}", sel.box(), sel.frame(), sel.parts());
             } else if (step.startsWith("run ")) {
                 // run <quick action id>
                 var action = com.sputnikboi.slopmatica.quick.QuickAction.get(step.substring(4).trim());

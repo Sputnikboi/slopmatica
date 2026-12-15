@@ -76,6 +76,8 @@ public class PlacementViewScreen extends Screen {
         PlacementView view = PlacementView.INSTANCE;
         chosen.clear();
         icons.clear();
+        sprites.clear();
+        off.clear();
         initTabs(view);
         initLeft(view);
 
@@ -172,20 +174,22 @@ public class PlacementViewScreen extends Screen {
                     y += B + GAP;
                 }
             }
+            // This build's switches, as icons in a row.
+            int ix = x;
             if (!current.schematic().meta().isEmpty()) {
-                addRenderableWidget(Button.builder(Component.translatable(current.ignoreWarnings ? "slopmatica.recommend.show" : "slopmatica.recommend.ignore"), b -> {
-                    current.ignoreWarnings = !current.ignoreWarnings;
-                    com.sputnikboi.slopmatica.placement.PlacementStore.INSTANCE.markDirty();
-                    rebuildWidgets();
-                }).bounds(x, y, LEFT_W, B).tooltip(Tooltip.create(Component.translatable("slopmatica.recommend.ignore.tooltip"))).build());
-                y += B + GAP;
+                iconToggle("warnings", ix, y, !current.ignoreWarnings, Component.translatable(current.ignoreWarnings ? "slopmatica.view.warnings.ignored" : "slopmatica.view.warnings.shown"),
+                    "slopmatica.recommend.ignore.tooltip", () -> {
+                        current.ignoreWarnings = !current.ignoreWarnings;
+                        com.sputnikboi.slopmatica.placement.PlacementStore.INSTANCE.markDirty();
+                    });
+                ix += B + GAP;
             }
-            addRenderableWidget(Button.builder(Component.translatable(current.ignoreAir() ? "slopmatica.view.air.ignored" : "slopmatica.view.air.counted"), b -> {
-                current.setIgnoreAir(!current.ignoreAir());
-                com.sputnikboi.slopmatica.placement.PlacementManager.INSTANCE.changed();
-                com.sputnikboi.slopmatica.placement.PlacementStore.INSTANCE.markDirty();
-                rebuildWidgets();
-            }).bounds(x, y, LEFT_W, B).tooltip(Tooltip.create(Component.translatable("slopmatica.view.air.tooltip"))).build());
+            iconToggle("air", ix, y, !current.ignoreAir(), Component.translatable(current.ignoreAir() ? "slopmatica.view.air.ignored" : "slopmatica.view.air.counted"),
+                "slopmatica.view.air.tooltip", () -> {
+                    current.setIgnoreAir(!current.ignoreAir());
+                    com.sputnikboi.slopmatica.placement.PlacementManager.INSTANCE.changed();
+                    com.sputnikboi.slopmatica.placement.PlacementStore.INSTANCE.markDirty();
+                });
             y += B + GAP;
             if (!current.hiddenMaterials().isEmpty()) {
                 addRenderableWidget(Button.builder(Component.translatable("slopmatica.view.unhide", current.hiddenMaterials().size()), b -> {
@@ -260,19 +264,18 @@ public class PlacementViewScreen extends Screen {
         y += 4;
         Layers layers = Layers.INSTANCE;
 
-        addRenderableWidget(Button.builder(Component.translatable("slopmatica.layers.button",
-                Component.translatable("slopmatica.layers." + layers.mode().name().toLowerCase(Locale.ROOT))), b -> {
-                layers.cycleMode(Layers.here(minecraft)); // Where the camera is now, not when the panel was drawn.
-                rebuildWidgets();
-            }).bounds(x, y, LEFT_W, B).tooltip(Tooltip.create(Component.translatable("slopmatica.layers.tooltip"))).build());
-        y += B + GAP;
+        // The layer mode (an icon each), and beside it the arrows and Here while a layer is picked.
+        iconToggle("layers_" + layers.mode().name().toLowerCase(Locale.ROOT), x, y, true, Component.translatable("slopmatica.layers.button",
+                Component.translatable("slopmatica.layers." + layers.mode().name().toLowerCase(Locale.ROOT))), "slopmatica.layers.tooltip",
+            () -> layers.cycleMode(Layers.here(minecraft))); // Where the camera is now, not when the panel was drawn.
         if (layers.mode() != Layers.Mode.ALL) {
-            addRenderableWidget(button("▲", x, y, B, b -> layers.move(1), "slopmatica.layers.up"));
-            addRenderableWidget(button("▼", x + B + GAP, y, B, b -> layers.move(-1), "slopmatica.layers.down"));
+            int lx = x + B + GAP;
+            addRenderableWidget(button("▲", lx, y, B, b -> layers.move(1), "slopmatica.layers.up"));
+            addRenderableWidget(button("▼", lx + B + GAP, y, B, b -> layers.move(-1), "slopmatica.layers.down"));
             addRenderableWidget(Button.builder(Component.translatable("slopmatica.layers.here"), b -> layers.setLayer(Layers.here(minecraft)))
-                .bounds(x + 2 * (B + GAP), y, LEFT_W - 2 * (B + GAP), B).tooltip(Tooltip.create(Component.translatable("slopmatica.layers.here.tooltip"))).build());
-            y += B + GAP;
+                .bounds(lx + 2 * (B + GAP), y, LEFT_W - 3 * (B + GAP), B).tooltip(Tooltip.create(Component.translatable("slopmatica.layers.here.tooltip"))).build());
         }
+        y += B + GAP;
 
         // Builds in this dimension.
         y += 14; // Room for the heading drawn in extractRenderState.
@@ -353,6 +356,28 @@ public class PlacementViewScreen extends Screen {
     private static final String[] CUBE_ICON = {"#######", "#######", "#######", "#######", "#######", "#######", "#######"};
     /** Buttons that show a pixel icon instead of text. */
     private final java.util.Map<Button, String[]> icons = new java.util.HashMap<>();
+    /** Icon toggles: their drawn icon ({@code textures/gui/sprites/view/<name>.png}), and which are off (drawn dim). */
+    private final java.util.Map<Button, net.minecraft.resources.Identifier> sprites = new java.util.HashMap<>();
+    private final java.util.Set<Button> off = new java.util.HashSet<>();
+
+    /**
+     * A switch as a 20x20 icon button: the icon is lit and underlined while on, dim while off. Its tooltip says
+     * what it's set to ({@code state}), then what it does.
+     */
+    private void iconToggle(String icon, int x, int y, boolean on, Component state, String tooltip, Runnable flip) {
+        Button b = addRenderableWidget(Button.builder(Component.empty(), btn -> {
+                flip.run();
+                rebuildWidgets();
+            }).bounds(x, y, B, B)
+            .tooltip(Tooltip.create(Component.empty().append(state.copy().withStyle(ChatFormatting.YELLOW)).append("\n").append(Component.translatable(tooltip))))
+            .build());
+        sprites.put(b, net.minecraft.resources.Identifier.fromNamespaceAndPath("slopmatica", "view/" + icon));
+        if (on) {
+            chosen.add(b);
+        } else {
+            off.add(b);
+        }
+    }
 
     /**
      * The Select tab's own buttons: one per selection tool (Blender's toolbar), how new shapes
@@ -411,16 +436,16 @@ public class PlacementViewScreen extends Screen {
             return y; // Nothing to set: it changes the selection there is.
         }
         boolean brush = tool == com.sputnikboi.slopmatica.build.SelectionTool.BRUSH, magic = tool == com.sputnikboi.slopmatica.build.SelectionTool.MAGIC;
-        int sw = brush || magic ? 56 : LEFT_W;
-        addRenderableWidget(Button.builder(Component.translatable(surface ? "slopmatica.seltools.surface.on" : "slopmatica.seltools.surface.off"), b -> {
+        int sw = B;
+        iconToggle("surface", x, y, surface, Component.translatable(surface ? "slopmatica.seltools.surface.on" : "slopmatica.seltools.surface.off"),
+            "slopmatica.seltools.surface.tooltip", () -> {
                 if (c.surfaceTools.contains(tool.name())) {
                     c.surfaceTools.remove(tool.name());
                 } else {
                     c.surfaceTools.add(tool.name());
                 }
                 c.save();
-                rebuildWidgets();
-            }).bounds(x, y, sw, B).tooltip(Tooltip.create(Component.translatable("slopmatica.seltools.surface.tooltip"))).build());
+            });
         if (brush) {
             int rx = x + sw + GAP;
             addRenderableWidget(button("-", rx, y, 14, b -> brushSize(-1), "slopmatica.seltools.brush_smaller"));
@@ -437,11 +462,11 @@ public class PlacementViewScreen extends Screen {
                 .tooltip(Tooltip.create(Component.translatable("slopmatica.seltools.brush_shape." + c.brushShape.name().toLowerCase(Locale.ROOT) + ".tooltip"))).build()),
                 sphere ? BALL_ICON : CUBE_ICON);
         } else if (magic) {
-            addRenderableWidget(Button.builder(Component.translatable(c.magicExact ? "slopmatica.seltools.exact.on" : "slopmatica.seltools.exact.off"), b -> {
+            iconToggle("exact", x + sw + GAP, y, c.magicExact, Component.translatable(c.magicExact ? "slopmatica.seltools.exact.on" : "slopmatica.seltools.exact.off"),
+                "slopmatica.seltools.magic_exact.tooltip", () -> {
                     c.magicExact = !c.magicExact;
                     c.save();
-                    rebuildWidgets();
-                }).bounds(x + sw + GAP, y, LEFT_W - sw - GAP, B).tooltip(Tooltip.create(Component.translatable("slopmatica.seltools.magic_exact.tooltip"))).build());
+                });
         }
         return y + B + GAP;
     }
@@ -502,6 +527,10 @@ public class PlacementViewScreen extends Screen {
         for (Button b : chosen) {
             graphics.fill(b.getX() + 2, b.getY() + b.getHeight() - 2, b.getX() + b.getWidth() - 2, b.getY() + b.getHeight(), SlopmaticaActions.ACCENT);
         }
+        sprites.forEach((b, sprite) -> {
+            int color = off.contains(b) ? 0xFFA0A0A0 : (b.isHovered() || b.isFocused()) ? 0xFFFFFFFF : 0xFFE0E0E0;
+            graphics.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, sprite, b.getX() + 2, b.getY() + 2, 16, 16, color);
+        });
         icons.forEach((b, icon) -> {
             int color = chosen.contains(b) ? 0xFFFFFF55 : (b.isHovered() || b.isFocused()) ? 0xFFFFFFFF : 0xFFD0D0D0;
             // Centred on the pixels it has (some icons leave a blank row or column), to the half pixel.

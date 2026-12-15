@@ -42,8 +42,8 @@ public final class SlopmaticaKeys {
 
     private static final KeyMapping OPEN_MENU = register(MAIN, "open_menu", InputConstants.KEY_M);
     public static final KeyMapping PLACEMENT_VIEW = register(MAIN, "placement_view", InputConstants.KEY_K);
-    /** J is unused in vanilla. */
-    public static final KeyMapping QUICK_MENU = register(MAIN, "quick_menu", InputConstants.KEY_J);
+    /** X is unused in vanilla. */
+    public static final KeyMapping QUICK_MENU = register(MAIN, "quick_menu", InputConstants.KEY_X);
     /** Only act while the feature tour runs. */
     public static final KeyMapping TOUR_NEXT = register(MAIN, "tour_next", InputConstants.KEY_RBRACKET);
     public static final KeyMapping TOUR_BACK = register(MAIN, "tour_back", InputConstants.KEY_LBRACKET);
@@ -74,16 +74,16 @@ public final class SlopmaticaKeys {
         register(VIEW, "view_nudge_left", InputConstants.KEY_LEFT),
         register(VIEW, "view_nudge_right", InputConstants.KEY_RIGHT),
         // Not Page Up/Down: plenty of laptop keyboards have neither.
-        register(VIEW, "view_nudge_up", InputConstants.KEY_PERIOD),
-        register(VIEW, "view_nudge_down", InputConstants.KEY_COMMA),
+        register(VIEW, "view_nudge_up", InputConstants.KEY_PAGEUP),
+        register(VIEW, "view_nudge_down", InputConstants.KEY_PAGEDOWN),
     };
     public static final KeyMapping VIEW_PASTE = register(VIEW, "view_paste", InputConstants.KEY_RETURN);
     /** Next tool (move, select, modify selection, crop). Y is free in vanilla. */
     public static final KeyMapping VIEW_TOOL = register(VIEW, "view_tool", InputConstants.KEY_Y);
     /** Save the selection. Not Ctrl+S: S flies backwards in the view. */
-    public static final KeyMapping VIEW_SAVE = register(VIEW, "view_save", InputConstants.KEY_V);
+    public static final KeyMapping VIEW_SAVE = register(VIEW, "view_save");
 
-    public static final KeyMapping SELECT_CORNER = register(COPY, "select_corner", InputConstants.KEY_B);
+    public static final KeyMapping SELECT_CORNER = register(COPY, "select_corner");
     public static final KeyMapping COPY_SELECTION = register(COPY, "copy_selection");
     public static final KeyMapping PASTE = register(COPY, "paste");
     public static final KeyMapping CLEAR_SELECTION = register(COPY, "clear_selection");
@@ -95,8 +95,8 @@ public final class SlopmaticaKeys {
     private static final KeyMapping RELOAD_OUTLINES = register(LAYERS, "reload_outlines");
 
     private static final KeyMapping LAYER_MODE = register(LAYERS, "layer_mode");
-    private static final KeyMapping LAYER_UP = register(LAYERS, "layer_up");
-    private static final KeyMapping LAYER_DOWN = register(LAYERS, "layer_down");
+    private static final KeyMapping LAYER_UP = register(LAYERS, "layer_up", InputConstants.KEY_PERIOD);
+    private static final KeyMapping LAYER_DOWN = register(LAYERS, "layer_down", InputConstants.KEY_COMMA);
     private static final KeyMapping LAYER_HERE = register(LAYERS, "layer_here");
 
     private SlopmaticaKeys() {

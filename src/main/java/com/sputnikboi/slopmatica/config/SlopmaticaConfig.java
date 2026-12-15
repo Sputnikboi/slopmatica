@@ -52,7 +52,7 @@ public final class SlopmaticaConfig {
     public java.util.List<String> quickMenu = new java.util.ArrayList<>(com.sputnikboi.slopmatica.quick.QuickLayout.DEFAULT);
     public com.sputnikboi.slopmatica.quick.QuickMenu.Mode quickMode = com.sputnikboi.slopmatica.quick.QuickMenu.Mode.RELEASE;
     /**
-     * Which Quick Menu defaults this file has had (2: wheel, hold to use). Missing from older files,
+     * Which Quick Menu defaults this file has had (2: wheel, hold to use; 3: 0.61 layouts). Missing from older files,
      * so it starts at 0 and the check on load moves them over once.
      */
     public int quickDefaults = 0;
@@ -65,9 +65,9 @@ public final class SlopmaticaConfig {
     /** Close the wheel after running an action. Actions that open a screen close it anyway. */
     public boolean wheelCloseAfterUse = true;
     /** Open the wheel on its first page each time (otherwise where you left it). */
-    public boolean wheelResetPage = true;
+    public boolean wheelResetPage = false;
     /** The wheel's size, percent (50-200). */
-    public int wheelSize = 100;
+    public int wheelSize = 150;
     /** Setting toggles the player made, offered in the Quick Menu editor (ids, see SettingToggle). */
     public java.util.List<String> quickToggles = new java.util.ArrayList<>();
     /** Keys bound straight to actions: action id -> key name (key.keyboard.x). */
@@ -385,6 +385,16 @@ public final class SlopmaticaConfig {
                 quickMode = com.sputnikboi.slopmatica.quick.QuickMenu.Mode.RELEASE;
             }
             quickDefaults = 2;
+        }
+        if (quickDefaults < 3) {
+            // 0.61's defaults: layouts still as they came move to the new ones; ones the player made are kept.
+            if (com.sputnikboi.slopmatica.quick.QuickLayout.OLD_WHEEL_DEFAULT.equals(wheelPages)) {
+                wheelPages = wheelDefault();
+            }
+            if (com.sputnikboi.slopmatica.quick.QuickLayout.OLD_DEFAULT.equals(quickMenu)) {
+                quickMenu = new java.util.ArrayList<>(com.sputnikboi.slopmatica.quick.QuickLayout.DEFAULT);
+            }
+            quickDefaults = 3;
         }
         if (wheelPages == null || wheelPages.isEmpty() || wheelPages.stream().anyMatch(page -> page == null || page.size() != com.sputnikboi.slopmatica.quick.QuickLayout.WHEEL_SLOTS)) {
             wheelPages = wheelDefault();

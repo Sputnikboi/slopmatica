@@ -323,6 +323,11 @@ public final class Placement {
             if (wy < shownMinY || wy > shownMaxY) {
                 return null;
             }
+            return shownStateAtAnyLayer(wx, wy, wz);
+        }
+
+        /** {@link #shownStateAt} with the layer view left out: what would show with this height in view. */
+        public @Nullable BlockState shownStateAtAnyLayer(int wx, int wy, int wz) {
             BlockState state = stateAt(wx, wy, wz);
             if (state != null && mask != null) {
                 BlockPos local = toLocal(wx, wy, wz);

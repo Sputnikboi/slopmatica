@@ -458,6 +458,7 @@ public final class Selection {
     }
 
     private void changed() {
+        frameCache = null;
         outline.changed();
         SelectionStore.INSTANCE.changed();
     }
@@ -499,8 +500,19 @@ public final class Selection {
      * as made (a surface-only sphere's frame is the sphere's box). Null if nothing is selected.
      */
     public @Nullable BoundingBox frame() {
-        return frameOf(parts);
+        List<Part> ps = parts;
+        if (frameCache == null || frameFor != ps) {
+            frameCache = java.util.Optional.ofNullable(frameOf(ps));
+            frameFor = ps;
+        }
+        return frameCache.orElse(null);
     }
+
+    /** {@link #frame()}, worked out again only after a change (cutting it down to what's left takes a scan). */
+    private java.util.@Nullable Optional<BoundingBox> frameCache;
+    private @Nullable List<Part> frameFor;
+    /** Frames bigger than this (blocks) aren't trimmed to what cut-outs left: too slow to scan. */
+    private static final long TRIM_MAX = 8_000_000;
 
     private static @Nullable BoundingBox frameOf(List<Part> parts) {
         BoundingBox all = null;
@@ -511,7 +523,60 @@ public final class Selection {
             }
             all = all == null ? base.bounds() : BoundingBox.encapsulating(all, base.bounds());
         }
-        return all;
+        return all == null ? null : trim(parts, all);
+    }
+
+    /**
+     * The frame shrunk to what cut-outs left: cutting the top off a box makes its frame (the cursor tool's box,
+     * the origin) that much lower, instead of still framing the part that was cut away.
+     */
+    static BoundingBox trim(List<Part> parts, BoundingBox f) {
+        if (parts.stream().noneMatch(Part::subtract) || (long) f.getXSpan() * f.getYSpan() * f.getZSpan() > TRIM_MAX) {
+            return f;
+        }
+        int x0 = f.minX(), y0 = f.minY(), z0 = f.minZ(), x1 = f.maxX(), y1 = f.maxY(), z1 = f.maxZ();
+        while (x0 <= x1 && empty(parts, x0, x0, y0, y1, z0, z1)) {
+            x0++;
+        }
+        if (x0 > x1) {
+            return f; // All of it cut away: keep the frame, there's nothing better to show.
+        }
+        while (empty(parts, x1, x1, y0, y1, z0, z1)) {
+            x1--;
+        }
+        while (empty(parts, x0, x1, y0, y0, z0, z1)) {
+            y0++;
+        }
+        while (empty(parts, x0, x1, y1, y1, z0, z1)) {
+            y1--;
+        }
+        while (empty(parts, x0, x1, y0, y1, z0, z0)) {
+            z0++;
+        }
+        while (empty(parts, x0, x1, y0, y1, z1, z1)) {
+            z1--;
+        }
+        return new BoundingBox(x0, y0, z0, x1, y1, z1);
+    }
+
+    /** Nothing in this slab is selected, taking shapes as made (as the frame does). */
+    private static boolean empty(List<Part> parts, int x0, int x1, int y0, int y1, int z0, int z1) {
+        for (int y = y0; y <= y1; y++) {
+            for (int z = z0; z <= z1; z++) {
+                for (int x = x0; x <= x1; x++) {
+                    for (int i = parts.size() - 1; i >= 0; i--) {
+                        Part part = parts.get(i);
+                        if (part.base().contains(x, y, z)) {
+                            if (!part.subtract()) {
+                                return false;
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     /** The selection's origin: the block in the middle of its frame's floor. What you grab to move it. */

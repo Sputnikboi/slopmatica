@@ -124,7 +124,7 @@ public final class EasyPlace {
             org.slf4j.LoggerFactory.getLogger("Slopmatica/easyplace").info("ray {} line {}", SchematicRaycast.traceAll(level, transforms, player.getEyePosition(), player.getViewVector(1.0F), player.blockInteractionRange()), line);
         }
         for (SchematicRaycast.Hit hit : line) {
-            Component problem = attempt(mc, player, level, hit.pos(), hit.want());
+            Component problem = attempt(mc, player, level, transforms, hit.pos(), hit.want());
             if (DEBUG) {
                 org.slf4j.LoggerFactory.getLogger("Slopmatica/easyplace").info("attempt {} -> {}", hit.pos(), problem == null ? "placed" : problem.getString());
             }
@@ -146,7 +146,7 @@ public final class EasyPlace {
             // must not fall through to vanilla and drop the held block wherever the crosshair is.
             return true;
         }
-        return refuseWrongPlacement(mc, player, level, transforms);
+        return refuseWrongPlacement(mc, player, level, transforms, firstProblem != null);
     }
 
     private static final boolean DEBUG = Boolean.getBoolean("slopmatica.debug.easyplace");
@@ -193,13 +193,14 @@ public final class EasyPlace {
     }
 
     /** Places {@code want} at {@code pos} (or uses a tool on what is there); null on success, otherwise why not. */
-    private @Nullable Component attempt(Minecraft mc, LocalPlayer player, ClientLevel level, BlockPos pos, BlockState want) {
+    private @Nullable Component attempt(Minecraft mc, LocalPlayer player, ClientLevel level, List<Placement.Transform> transforms, BlockPos pos, BlockState want) {
         ToolUses.Use use = toolUse(player, level, pos, level.getBlockState(pos), want);
         if (use != null) {
             return useTool(mc, player, pos, use);
         }
         // Two-block things are placed from their base: a bed from its foot, a door or tall plant
         // from its lower half; the item puts the other half in itself.
+        BlockPos original = pos;
         if (want.hasProperty(BlockStateProperties.BED_PART) && want.getValue(BlockStateProperties.BED_PART) == BedPart.HEAD
             && want.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
             pos = pos.relative(want.getValue(BlockStateProperties.HORIZONTAL_FACING).getOpposite());
@@ -207,6 +208,13 @@ public final class EasyPlace {
         } else if (want.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && want.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER) {
             pos = pos.below();
             want = want.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER);
+        }
+        if (pos != original) {
+            // The base must be shown there too: not on a hidden layer (or material), and really this block.
+            BlockState base = SchematicRaycast.wantedAt(transforms, pos.getX(), pos.getY(), pos.getZ());
+            if (base == null || base.getBlock() != want.getBlock()) {
+                return Component.translatable("slopmatica.easy_place.base_hidden", want.getBlock().getName());
+            }
         }
         BlockState here = level.getBlockState(pos);
         boolean addTo = buildsUpTo(here, want);
@@ -533,8 +541,12 @@ public final class EasyPlace {
      * A normal placement that would put a block where the schematic wants another one, or air
      * (Block Wrong Placements), or outside every schematic (Only Inside Schematics), is refused.
      * Clicks on blocks you can use (doors, levers, chests...) still go through.
+     *
+     * <p>{@code tried}: Easy Place had a block on the line to place and couldn't (it said why). Then a normal
+     * placement inside a schematic is refused outright: it would put the held block where Easy Place just
+     * declined to, in whatever facing the player happens to have, or one block over.
      */
-    private static boolean refuseWrongPlacement(Minecraft mc, LocalPlayer player, ClientLevel level, List<Placement.Transform> transforms) {
+    private static boolean refuseWrongPlacement(Minecraft mc, LocalPlayer player, ClientLevel level, List<Placement.Transform> transforms, boolean tried) {
         ItemStack held = player.getMainHandItem();
         if (!(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
             return false;
@@ -549,11 +561,19 @@ public final class EasyPlace {
         }
         BlockPos at = new BlockPlaceContext(player, InteractionHand.MAIN_HAND, held, hit).getClickedPos();
         SlopmaticaConfig config = SlopmaticaConfig.get();
+        boolean inside = transforms.stream().anyMatch(t -> t.worldBounds().isInside(at));
+        if (tried && inside) {
+            return true; // Easy Place already said why it couldn't place here.
+        }
         BlockState want = SchematicRaycast.wantedAt(transforms, at.getX(), at.getY(), at.getZ());
         if (want == null) {
-            // Outside what is shown. Inside a schematic's box but hidden by the layer view still
-            // counts as inside: that is scaffolding for another layer, not a stray block.
-            if (!config.easyPlaceInsideOnly || transforms.stream().anyMatch(t -> t.worldBounds().isInside(at))) {
+            // Part of a schematic, but on a layer (or of a material) that's hidden: not what's being built now.
+            if (config.easyPlaceRestrict && transforms.stream().anyMatch(t -> t.stateAt(at.getX(), at.getY(), at.getZ()) != null)) {
+                fail(Component.translatable("slopmatica.easy_place.refused_hidden"));
+                return true;
+            }
+            // Outside every schematic (or in a box's gap no region covers).
+            if (!config.easyPlaceInsideOnly || inside) {
                 return false;
             }
             fail(Component.translatable("slopmatica.easy_place.refused_outside"));
