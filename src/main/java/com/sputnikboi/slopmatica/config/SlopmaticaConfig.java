@@ -143,6 +143,8 @@ public final class SlopmaticaConfig {
     public java.util.Map<String, String> storageCustomItems = new java.util.LinkedHashMap<>();
     /** Marked storage containers show their planned label floating above them. */
     public boolean storageFloatingLabels = false;
+    /** While scanning, holding Shift over an item adds its storage group (and where it goes) to the tooltip. */
+    public boolean storageTooltip = true;
     /** How the storage scan screen groups items. */
     public StorageGrouping storageGrouping = StorageGrouping.USE;
     /** Where the Fruitbowl pack is published (its site's /api/pack/info). */

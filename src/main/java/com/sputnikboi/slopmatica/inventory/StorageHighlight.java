@@ -61,6 +61,7 @@ public final class StorageHighlight {
     }
 
     public static void register() {
+        net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> tooltip(stack, lines, Minecraft.getInstance().hasShiftDown()));
         ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> {
             if (screen instanceof AbstractContainerScreen<?> && !(screen instanceof CreativeModeInventoryScreen)) {
                 ScreenEvents.afterExtract(screen).register(StorageHighlight::draw);
@@ -96,6 +97,11 @@ public final class StorageHighlight {
      * when it has nowhere to go yet.
      */
     public void sendHome(Minecraft mc, ItemStack stack) {
+        sendHome(mc, stack, true);
+    }
+
+    /** {@code tied}: from a container to sort (or being matched), so it ends when that container stops being one. */
+    public void sendHome(Minecraft mc, ItemStack stack, boolean tied) {
         if (mc.player == null) {
             return;
         }
@@ -116,7 +122,7 @@ public final class StorageHighlight {
         groupId = g.id();
         itemId = null;
         homeOnly = true;
-        homeFrom = StorageScan.INSTANCE.openKey();
+        homeFrom = tied ? StorageScan.INSTANCE.openKey() : null;
         seen.clear();
         seen.add(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()); // It may not be scanned yet.
         mc.player.sendOverlayMessage(Component.translatable("slopmatica.storage.put_away.message", g.name(), homes.size()));
@@ -137,7 +143,7 @@ public final class StorageHighlight {
     }
 
     private @Nullable Active active(Minecraft mc) {
-        if (homeOnly && !StorageScan.INSTANCE.isPuttingAway(homeFrom)) {
+        if (homeOnly && homeFrom != null && !StorageScan.INSTANCE.isPuttingAway(homeFrom)) {
             off(); // Its container isn't one to sort (or being matched) any more.
         }
         if (itemId != null && mc.level != null) {
@@ -300,6 +306,20 @@ public final class StorageHighlight {
     private static boolean hasHome(Minecraft mc, String id) {
         StorageGroups.Group g = StorageScan.INSTANCE.groupOf(mc, id);
         return g != null && !StorageScan.INSTANCE.plan(mc).homes(g.id()).isEmpty();
+    }
+
+    /** Shift over an item while scanning: its storage group, and how many containers it goes in. */
+    public static void tooltip(ItemStack stack, List<Component> lines, boolean shift) {
+        Minecraft mc = Minecraft.getInstance();
+        if (stack.isEmpty() || mc.level == null || !shift || !StorageScan.INSTANCE.on() || !com.sputnikboi.slopmatica.config.SlopmaticaConfig.get().storageTooltip) {
+            return;
+        }
+        StorageGroups.Group g = StorageScan.INSTANCE.groupOf(mc, BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+        if (g == null) {
+            return;
+        }
+        int homes = StorageScan.INSTANCE.plan(mc).homes(g.id()).size();
+        lines.add(Component.translatable(homes == 0 ? "slopmatica.storage.tooltip.no_home" : homes == 1 ? "slopmatica.storage.tooltip.home" : "slopmatica.storage.tooltip.homes", g.name(), homes).withColor(homes == 0 ? 0xFFB0B0B0 : HOME));
     }
 
     /** The stack is one of the items, or a shulker box or bundle with one inside. */

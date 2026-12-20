@@ -364,6 +364,13 @@ public final class DevHarness {
                     }
                 }
                 LOGGER.info("dev matchinfo {} matching {} storage {} groups {}: {}", key, scan.isMatching(key), scan.isStorage(key), key == null ? null : scan.groupsIn(key), b);
+            } else if (step.startsWith("shiftslot ") && mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> ss) {
+                // shiftslot <menu slot>: the Shift tooltip line for that slot, then Shift + middle click on it
+                var stack = ss.getMenu().slots.get(Integer.parseInt(step.substring(10).trim())).getItem();
+                List<net.minecraft.network.chat.Component> lines = new java.util.ArrayList<>();
+                com.sputnikboi.slopmatica.inventory.StorageHighlight.tooltip(stack, lines, true);
+                LOGGER.info("dev shiftslot {}: {}", stack, lines.stream().map(net.minecraft.network.chat.Component::getString).toList());
+                com.sputnikboi.slopmatica.inventory.StorageHighlight.INSTANCE.sendHome(mc, stack, false);
             } else if (step.equals("tosort")) {
                 // tosort: the open container's To Sort button
                 com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.devToSort();

@@ -160,6 +160,7 @@ public class SlopmaticaOptionsScreen extends OptionsSubScreen {
             }, false));
         list.addSmall(toggle("slopmatica.storage.titles", c.storageTitles, v -> c.storageTitles = v, false),
             toggle("slopmatica.storage.floating", c.storageFloatingLabels, v -> c.storageFloatingLabels = v, false));
+        list.addSmall(toggle("slopmatica.options.storage_tooltip", c.storageTooltip, v -> c.storageTooltip = v, false), null);
         list.addSmall(cycle("slopmatica.options.sort_order", SlopmaticaConfig.SortOrder.values(), c.sortOrder, v -> c.sortOrder = v),
             toggle("slopmatica.options.sort_inventory", c.sortInventory, v -> c.sortInventory = v, false));
         list.addSmall(Button.builder(Component.translatable("slopmatica.menu.storage"), b -> minecraft.gui.setScreen(new StorageScanScreen(this)))

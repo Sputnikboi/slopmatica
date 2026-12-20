@@ -67,6 +67,10 @@ public final class ContainerSort {
         Slot hovered = ((AbstractContainerScreenAccessor) screen).slopmatica$hoveredSlot();
         //#endif
         String open = StorageScan.INSTANCE.openKey();
+        if (hovered != null && hovered.hasItem() && mc.hasShiftDown() && StorageScan.INSTANCE.on()) {
+            StorageHighlight.INSTANCE.sendHome(mc, hovered.getItem(), false); // Shift: where does this go, from any container.
+            return true;
+        }
         if (hovered != null && hovered.hasItem() && StorageScan.INSTANCE.isSorting(open)) {
             StorageHighlight.INSTANCE.sendHome(mc, hovered.getItem()); // A container to sort: where does this go?
             return true;
