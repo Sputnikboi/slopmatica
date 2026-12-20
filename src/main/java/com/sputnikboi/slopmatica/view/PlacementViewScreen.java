@@ -125,6 +125,8 @@ public class PlacementViewScreen extends Screen {
         addRenderableWidget(button("slopmatica.view.rotate_ccw.label", right - 3 * w - 2 * GAP, row0, w, b -> view.rotate(minecraft, Rotation.COUNTERCLOCKWISE_90), "slopmatica.view.rotate_ccw"));
         addRenderableWidget(button("slopmatica.view.rotate_cw.label", right - 2 * w - GAP, row0, w, b -> view.rotate(minecraft, Rotation.CLOCKWISE_90), "slopmatica.view.rotate_cw"));
         addRenderableWidget(button("slopmatica.view.mirror.label", right - w, row0, w, b -> view.mirror(minecraft), "slopmatica.view.mirror"));
+        Button here = addRenderableWidget(button("slopmatica.view.bring_here", right - 4 * w - 3 * GAP - 6, row0, w, b -> view.bringHere(minecraft), "slopmatica.view.bring_here.tooltip"));
+        here.active = view.placement() != null;
     }
 
     /** Move, Select, Modify, Crop along the top. */

@@ -66,6 +66,12 @@ public final class FruitbowlPack {
     private volatile @Nullable String waiting;
     /** The version a chat note was last shown for, so it isn't repeated every check. */
     private @Nullable String announced;
+    /**
+     * Chat lines waiting for a world with resources loaded. Chat turns text into words when a line is added, so a
+     * line added during a resource reload (the first check runs while the game is still loading, and switching packs
+     * reloads) would show its raw translation key.
+     */
+    private final java.util.List<Component> notes = new java.util.ArrayList<>();
     private long lastCheck = Long.MIN_VALUE / 2;
     /** Dev harness only: act as a member without a cloud login (the dev client can't log in). */
     private volatile boolean devMember;
@@ -157,7 +163,19 @@ public final class FruitbowlPack {
     // ---- checking ----------------------------------------------------------------------------
 
     /** Client tick: a check now and then, and a waiting update applied once the player is out of a world. */
+    private void say(Component line) {
+        notes.add(line);
+    }
+
+    private void flushNotes(Minecraft mc) {
+        if (!notes.isEmpty() && mc.level != null && mc.gui.overlay() == null) {
+            notes.forEach(SlopmaticaActions::chat);
+            notes.clear();
+        }
+    }
+
     public void tick(Minecraft mc) {
+        flushNotes(mc);
         if (devMember) {
             applyWaiting(mc);
             return;
@@ -235,7 +253,7 @@ public final class FruitbowlPack {
             download(info, false);
         } else if (!info.version().equals(announced)) {
             announced = info.version();
-            SlopmaticaActions.chat(SlopmaticaActions.prefix().append(Component.translatable("slopmatica.fruitbowl_pack.update_note", info.version())));
+            say(SlopmaticaActions.prefix().append(Component.translatable("slopmatica.fruitbowl_pack.update_note", info.version())));
         }
     }
 
@@ -308,7 +326,7 @@ public final class FruitbowlPack {
                 Minecraft.getInstance().execute(() -> {
                     got = -1;
                     error = "Download failed: " + e.getMessage();
-                    SlopmaticaActions.chat(Component.literal("[Slopmatica] Fruitbowl pack " + info.version() + ": " + error).withColor(SlopmaticaActions.ERROR));
+                    say(Component.literal("[Slopmatica] Fruitbowl pack " + info.version() + ": " + error).withColor(SlopmaticaActions.ERROR));
                 });
             }
         });
@@ -320,7 +338,7 @@ public final class FruitbowlPack {
             apply(version, asked);
         } else if (enabled() != null) {
             waiting = version;
-            SlopmaticaActions.chat(SlopmaticaActions.prefix().append(Component.translatable("slopmatica.fruitbowl_pack.waiting", version)));
+            say(SlopmaticaActions.prefix().append(Component.translatable("slopmatica.fruitbowl_pack.waiting", version)));
         }
     }
 
@@ -343,7 +361,7 @@ public final class FruitbowlPack {
         }
         repo.setSelected(selected);
         mc.options.updateResourcePacks(repo); // Saves the list and reloads resources.
-        SlopmaticaActions.chat(SlopmaticaActions.prefix().append(Component.translatable("slopmatica.fruitbowl_pack.switched", version)));
+        say(SlopmaticaActions.prefix().append(Component.translatable("slopmatica.fruitbowl_pack.switched", version)));
     }
 
     /** Deletes Fruitbowl zips older than the newest that aren't switched on (a locked one is retried next time). */

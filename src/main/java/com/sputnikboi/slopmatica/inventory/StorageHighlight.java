@@ -54,6 +54,8 @@ public final class StorageHighlight {
     private @Nullable String itemId;
     /** The group is being put away from a container to sort: only where it goes is outlined. */
     private boolean homeOnly;
+    /** The container to sort the item was picked in: unmarking it clears what it showed. */
+    private @Nullable String homeFrom;
 
     private StorageHighlight() {
     }
@@ -114,6 +116,7 @@ public final class StorageHighlight {
         groupId = g.id();
         itemId = null;
         homeOnly = true;
+        homeFrom = StorageScan.INSTANCE.openKey();
         seen.clear();
         mc.player.sendOverlayMessage(Component.translatable("slopmatica.storage.put_away.message", g.name(), homes.size()));
     }
@@ -133,6 +136,9 @@ public final class StorageHighlight {
     }
 
     private @Nullable Active active(Minecraft mc) {
+        if (homeOnly && !StorageScan.INSTANCE.isSorting(homeFrom)) {
+            off(); // Its container isn't one to sort any more.
+        }
         if (itemId != null && mc.level != null) {
             net.minecraft.world.item.Item item = BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(itemId));
             ItemStack stack = new ItemStack(item);
@@ -246,6 +252,9 @@ public final class StorageHighlight {
             return;
         }
         boolean home = key != null && a.home(key);
+        if (a.homeOnly() && !home && !StorageScan.INSTANCE.isSorting(key)) {
+            return; // Putting away: only what's in the containers to sort is lit, not the same items elsewhere.
+        }
         for (Slot slot : container.getMenu().slots) {
             boolean mine = slot.container instanceof Inventory;
             if (mine != home || !holds(slot.getItem(), a.ids())) {

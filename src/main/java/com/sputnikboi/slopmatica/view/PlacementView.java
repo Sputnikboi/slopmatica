@@ -483,6 +483,17 @@ public final class PlacementView {
     }
 
     /** Back to where the placement was when the view opened. */
+    /** Moves the build's origin point to where you're standing (your body, not the camera). */
+    public void bringHere(Minecraft mc) {
+        Placement p = placement;
+        if (p != null && mc.player != null) {
+            carryOffset = null;
+            UndoStack.INSTANCE.saveBuild(p);
+            SlopmaticaActions.moveOriginPointTo(p, mc.player.blockPosition(), SlopmaticaActions::actionBar);
+            rebaseCarry(p);
+        }
+    }
+
     public void reset(Minecraft mc) {
         Placement p = placement;
         if (p != null && startOrigin != null) {

@@ -98,6 +98,14 @@ public class QuickMenuEditScreen extends Screen {
         c.save();
     }
 
+    /** What the Quick Menu key opens, and the layout shown for editing. */
+    private void pickStyle(QuickMenu.Style style) {
+        SlopmaticaConfig c = SlopmaticaConfig.get();
+        c.quickStyle = style;
+        c.save();
+        showTab(style == QuickMenu.Style.WHEEL, 0);
+    }
+
     private void showTab(boolean wheel, int page) {
         this.wheel = wheel;
         this.page = page;
@@ -126,8 +134,11 @@ public class QuickMenuEditScreen extends Screen {
         int by = height - 28;
         // Which layout: tabs left of the slots; the wheel's page controls on the right.
         int left = width / 2 - 9 * SLOT / 2 - 112, right = width / 2 + 9 * SLOT / 2 + 6;
-        addRenderableWidget(Button.builder(Component.translatable("slopmatica.quick.edit.tab.hotbar"), b -> showTab(false, 0)).bounds(left, barY, 52, 20).build()).active = wheel;
-        addRenderableWidget(Button.builder(Component.translatable("slopmatica.quick.edit.tab.wheel"), b -> showTab(true, 0)).bounds(left + 56, barY, 52, 20).build()).active = !wheel;
+        // The tab you pick is also what the Quick Menu key opens: picking Hotbar here looked like switching to it.
+        addRenderableWidget(Button.builder(Component.translatable("slopmatica.quick.edit.tab.hotbar"), b -> pickStyle(QuickMenu.Style.HOTBAR)).bounds(left, barY, 52, 20)
+            .tooltip(Tooltip.create(Component.translatable("slopmatica.quick.style.hotbar.tooltip"))).build()).active = wheel;
+        addRenderableWidget(Button.builder(Component.translatable("slopmatica.quick.edit.tab.wheel"), b -> pickStyle(QuickMenu.Style.WHEEL)).bounds(left + 56, barY, 52, 20)
+            .tooltip(Tooltip.create(Component.translatable("slopmatica.quick.style.wheel.tooltip"))).build()).active = !wheel;
         if (wheel) {
             int pages = c.wheelPages.size();
             addRenderableWidget(Button.builder(Component.literal("◀"), b -> showTab(true, Math.floorMod(page - 1, pages))).bounds(right, barY, 18, 20).build()).active = pages > 1;
@@ -219,10 +230,7 @@ public class QuickMenuEditScreen extends Screen {
         addRenderableWidget(CycleButton.<QuickMenu.Style>builder(st -> Component.translatable("slopmatica.quick.style." + st.name().toLowerCase(Locale.ROOT)), c.quickStyle)
             .withValues(QuickMenu.Style.values())
             .withTooltip(st -> Tooltip.create(Component.translatable("slopmatica.quick.style.tooltip")))
-            .create(bx, by, 110, 20, Component.translatable("slopmatica.quick.style"), (b, v) -> {
-                c.quickStyle = v;
-                c.save();
-            }));
+            .create(bx, by, 110, 20, Component.translatable("slopmatica.quick.style"), (b, v) -> pickStyle(v)));
         addRenderableWidget(Button.builder(Component.translatable("slopmatica.quick.edit.reset"), b -> {
             if (wheel) {
                 List<String> defaults = page < QuickLayout.WHEEL_DEFAULT.size() ? QuickLayout.WHEEL_DEFAULT.get(page) : java.util.Collections.nCopies(QuickLayout.WHEEL_SLOTS, "");

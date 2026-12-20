@@ -108,6 +108,8 @@
   "slopmatica.view.paste.tooltip": "Build this placement into the world (creative only). What it may overwrite is set in Options.",
   "slopmatica.view.reset": "Reset",
   "slopmatica.view.reset.tooltip": "Put it back where it was when the placement view opened",
+  "slopmatica.view.bring_here": "Bring Here",
+  "slopmatica.view.bring_here.tooltip": "Move the build so its origin point is where you're standing (not where the camera is). Undo puts it back",
   "slopmatica.view.forward": "Nudge away from the camera (Shift: 5 blocks)",
   "slopmatica.view.back": "Nudge towards the camera (Shift: 5 blocks)",
   "slopmatica.view.left": "Nudge left (Shift: 5 blocks)",

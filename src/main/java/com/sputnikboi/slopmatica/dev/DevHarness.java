@@ -63,6 +63,18 @@ public final class DevHarness {
         }
     }
 
+    /** A screen's widgets, those inside lists included. */
+    private static List<net.minecraft.client.gui.components.events.GuiEventListener> allChildren(net.minecraft.client.gui.components.events.ContainerEventHandler parent) {
+        List<net.minecraft.client.gui.components.events.GuiEventListener> out = new java.util.ArrayList<>();
+        for (var child : parent.children()) {
+            out.add(child);
+            if (child instanceof net.minecraft.client.gui.components.events.ContainerEventHandler c) {
+                out.addAll(allChildren(c));
+            }
+        }
+        return out;
+    }
+
     private void tick(Minecraft mc) {
         if (!title && (mc.player == null || mc.level == null)) {
             return;
@@ -138,7 +150,7 @@ public final class DevHarness {
                 // button <text>: left-click the first widget whose label contains the text.
                 String want = step.substring(7);
                 Screen screen = mc.gui.screen();
-                for (var child : screen.children()) {
+                for (var child : allChildren(screen)) {
                     if (child instanceof net.minecraft.client.gui.components.AbstractButton w && w.getMessage().getString().contains(want)) {
                         var event = new net.minecraft.client.input.MouseButtonEvent(w.getX() + w.getWidth() / 2.0, w.getY() + w.getHeight() / 2.0,
                             new net.minecraft.client.input.MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
@@ -295,7 +307,7 @@ public final class DevHarness {
                     new net.minecraft.core.BlockPos(Integer.parseInt(parts[1]), Integer.parseInt(parts[2]), Integer.parseInt(parts[3])),
                     c -> LOGGER.info("dev load: {}", c.getString()));
             } else if (step.equals("placements")) {
-                LOGGER.info("dev placements: {}", PlacementManager.INSTANCE.placements().stream().map(p -> p.name()).toList());
+                LOGGER.info("dev placements: {}", PlacementManager.INSTANCE.placements().stream().map(p -> p.name() + "@" + p.worldOriginPoint().toShortString()).toList());
             } else if (step.equals("layerhere")) {
                 LOGGER.info("dev layerhere: player y {}, here {}", mc.player == null ? null : mc.player.getBlockY(), com.sputnikboi.slopmatica.placement.Layers.here(mc));
             } else if (step.equals("hands") && mc.player != null) {
