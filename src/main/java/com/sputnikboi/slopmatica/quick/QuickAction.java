@@ -110,6 +110,8 @@ public record QuickAction(String id, Supplier<Component> label, Supplier<ItemSta
             com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.setOn(on);
             SlopmaticaActions.actionBar(Component.translatable(on ? "slopmatica.storage.scanning.now_on" : "slopmatica.storage.scanning.now_off").withColor(SlopmaticaActions.ACCENT));
         }, false, null, com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE::on);
+        add("stop_put_away", Items.BARRIER, mc -> com.sputnikboi.slopmatica.inventory.StorageHighlight.INSTANCE.off(), false,
+            mc -> com.sputnikboi.slopmatica.inventory.StorageHighlight.INSTANCE.anyOn(), null);
         add("storage_screen", Items.CHEST_MINECART, mc -> mc.gui.setScreen(new com.sputnikboi.slopmatica.gui.StorageScanScreen(null)), false, null, null);
         if (Online.available()) {
             add("cloud_browser", Items.FILLED_MAP, mc -> mc.gui.setScreen(new SchematicBrowserScreen(null, true)), false, null, null);
@@ -133,7 +135,7 @@ public record QuickAction(String id, Supplier<Component> label, Supplier<ItemSta
         for (String id : List.of("layer_mode", "layer_up", "layer_down", "layer_here", "spawn_check")) {
             CATEGORY.put(id, "view");
         }
-        for (String id : List.of("storage_scan", "storage_screen")) {
+        for (String id : List.of("storage_scan", "stop_put_away", "storage_screen")) {
             CATEGORY.put(id, "storage");
         }
         for (String id : List.of("menu", "options", "keybinds")) {

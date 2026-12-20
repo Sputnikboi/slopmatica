@@ -128,6 +128,15 @@ public final class StorageHighlight {
         mc.player.sendOverlayMessage(Component.translatable("slopmatica.storage.put_away.message", g.name(), homes.size()));
     }
 
+    /** Whether anything is highlighted: a group, an item, or where something is being put away. */
+    public boolean anyOn() {
+        return groupId != null || itemId != null;
+    }
+
+    public boolean puttingAway() {
+        return homeOnly && groupId != null;
+    }
+
     public void off() {
         homeOnly = false;
         groupId = null;

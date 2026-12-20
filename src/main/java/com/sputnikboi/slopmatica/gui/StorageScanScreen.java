@@ -77,6 +77,12 @@ public class StorageScanScreen extends Screen {
             rebuildWidgets();
         }).tooltip(Tooltip.create(Component.translatable("slopmatica.storage.tab.items.tooltip"))).width(120).build());
         (itemsTab ? itemTab : planTab).active = false; // The one you're on.
+        if (StorageHighlight.INSTANCE.anyOn()) {
+            tabs.addChild(Button.builder(Component.translatable(StorageHighlight.INSTANCE.puttingAway() ? "slopmatica.storage.stop_put_away" : "slopmatica.storage.stop_highlight"), b -> {
+                StorageHighlight.INSTANCE.off();
+                rebuildWidgets();
+            }).tooltip(Tooltip.create(Component.translatable("slopmatica.storage.stop_highlight.tooltip"))).width(120).build());
+        }
         if (itemsTab) {
             net.minecraft.client.gui.components.EditBox box = header.addChild(new net.minecraft.client.gui.components.EditBox(font, 0, 0, 248, 20,
                 Component.translatable("slopmatica.storage.search")));
@@ -199,8 +205,9 @@ public class StorageScanScreen extends Screen {
             planLine.setMessage(Component.translatable("slopmatica.storage.find.hint", rows.size()).withColor(DETAIL_COLOR));
             double scroll = list.scrollAmount();
             list.replaceEntries(rows);
-            list.setScrollAmount(keepScroll ? scroll : 0);
+            list.setScrollAmount(keepScroll ? scroll : returnScroll >= 0 ? returnScroll : 0);
             keepScroll = false;
+            returnScroll = -1;
             layout.arrangeElements();
             return;
         }
@@ -338,6 +345,8 @@ public class StorageScanScreen extends Screen {
         public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
             if (event.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT && event.x() >= getContentRight() - 14) {
                 StorageHighlight.INSTANCE.toggle(group.id());
+                returnScroll = list.scrollAmount();
+                minecraft.execute(StorageScanScreen.this::rebuildWidgets); // The Stop button comes and goes.
                 return true;
             }
             if (event.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
@@ -488,6 +497,8 @@ public class StorageScanScreen extends Screen {
         public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
             if (event.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
                 StorageHighlight.INSTANCE.toggleItem(total.id());
+                returnScroll = list.scrollAmount();
+                minecraft.execute(StorageScanScreen.this::rebuildWidgets); // The Stop button comes and goes.
                 return true;
             }
             return super.mouseClicked(event, doubleClick);
