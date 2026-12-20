@@ -95,10 +95,15 @@ public final class StorageScan {
      * one, what has a home is lit up, and the sort key on an item shows where it goes.
      */
     private java.util.Set<String> sorting = new java.util.LinkedHashSet<>();
+    /**
+     * Storage containers being matched (keys): what's in one that doesn't belong to the groups set for it is lit up
+     * and put away like a container to sort's contents; what belongs is left alone.
+     */
+    private java.util.Set<String> matching = new java.util.LinkedHashSet<>();
 
     /** The saved file: the boxes, the removed items, the layout, the excluded containers, the containers to sort. */
     private record Saved(Map<String, Box> boxes, List<String> removed, @Nullable Map<String, List<Placed>> layout, @Nullable List<String> excluded,
-                         @Nullable String layoutFor, @Nullable List<String> sorting) {
+                         @Nullable String layoutFor, @Nullable List<String> sorting, @Nullable List<String> matching) {
     }
     private @Nullable Path loadedFile;
     private @Nullable String openKey;
@@ -166,6 +171,7 @@ public final class StorageScan {
         layout.clear();
         rescan.clear();
         sorting.clear();
+        matching.clear();
         changed();
     }
 
@@ -299,6 +305,7 @@ public final class StorageScan {
             boxes.remove(key);
             layout.remove(key);
             sorting.remove(key);
+            matching.remove(key);
         }
         changed();
     }
@@ -320,6 +327,7 @@ public final class StorageScan {
         boxes.put(key, new Box(b.dim(), b.pos(), b.label(), b.slots(), b.items(), b.storage() > 0 ? 0 : System.currentTimeMillis()));
         if (b.storage() > 0) {
             layout.remove(key); // Unmarked: what it was given has no home now.
+            matching.remove(key);
         } else {
             sorting.remove(key); // Storage now: nothing in it to put away.
         }
@@ -328,6 +336,33 @@ public final class StorageScan {
 
     public boolean isSorting(@Nullable String key) {
         return key != null && sorting.contains(key);
+    }
+
+    /** A storage container being matched to what's set for it. */
+    public boolean isMatching(@Nullable String key) {
+        return key != null && matching.contains(key) && isStorage(key);
+    }
+
+    /** Starts or stops matching a storage container (only storage containers can be). */
+    public void toggleMatching(String key) {
+        if (!matching.remove(key)) {
+            if (!isStorage(key)) {
+                return;
+            }
+            matching.add(key);
+        }
+        changed();
+    }
+
+    /** Whether things in this container are being put away: it's to sort, or it's being matched. */
+    public boolean isPuttingAway(@Nullable String key) {
+        return isSorting(key) || isMatching(key);
+    }
+
+    /** Whether an item belongs in this storage container: its group is one of those set for it. */
+    public boolean belongsIn(Minecraft mc, String key, String itemId) {
+        StorageGroups.Group g = groupOf(mc, itemId);
+        return g != null && groupsIn(key).contains(g.id());
     }
 
     /** Containers marked to sort. */
@@ -351,11 +386,37 @@ public final class StorageScan {
      * Null when no group holds it (taken out of the scan).
      */
     public StorageGroups.@Nullable Group groupOf(Minecraft mc, String itemId) {
-        for (StorageGroups.Group g : plan(mc).groups()) {
+        Plan p = plan(mc);
+        for (StorageGroups.Group g : p.groups()) {
             for (StorageGroups.Total t : g.items()) {
                 if (t.id().equals(itemId)) {
                     return g;
                 }
+            }
+        }
+        // Not scanned yet (from your inventory, or put in since): the group it would join under this grouping.
+        if (guessesFor != p) {
+            guesses.clear();
+            guessesFor = p;
+        }
+        return guesses.computeIfAbsent(itemId, id -> java.util.Optional.ofNullable(guessGroup(mc, p, id))).orElse(null);
+    }
+
+    private final Map<String, java.util.Optional<StorageGroups.Group>> guesses = new java.util.HashMap<>();
+    private @Nullable Plan guessesFor;
+
+    private static StorageGroups.@Nullable Group guessGroup(Minecraft mc, Plan p, String itemId) {
+        net.minecraft.resources.Identifier key = net.minecraft.resources.Identifier.tryParse(itemId);
+        net.minecraft.world.item.Item item = key == null ? null : net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key).orElse(null);
+        if (item == null) {
+            return null;
+        }
+        List<StorageGroups.Total> totals = new ArrayList<>();
+        p.groups().forEach(g -> totals.addAll(g.items()));
+        totals.add(new StorageGroups.Total(itemId, item, 0, 0, List.of()));
+        for (StorageGroups.Group g : StorageGroups.groups(mc, totals)) {
+            if (g.items().stream().anyMatch(t -> t.id().equals(itemId))) {
+                return g;
             }
         }
         return null;
@@ -485,9 +546,16 @@ public final class StorageScan {
             toggleSorting(key);
             b.setMessage(sortLabel(key));
         }).bounds(x - 92 - 76, y, 72, 20).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("slopmatica.storage.to_sort.tooltip"))).build();
+        // In a storage container, in its place: light up (and put away) what doesn't belong to its groups.
+        net.minecraft.client.gui.components.Button match = net.minecraft.client.gui.components.Button.builder(matchLabel(key), b -> {
+            toggleMatching(key);
+            b.setMessage(matchLabel(key));
+        }).bounds(x - 92 - 76, y, 72, 20).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("slopmatica.storage.match.tooltip"))).build();
         Runnable sortShown = () -> {
             com.sputnikboi.slopmatica.mc.Mc.setVisible(sort, !isStorage(key) && !isExcluded(key));
             sort.setMessage(sortLabel(key));
+            com.sputnikboi.slopmatica.mc.Mc.setVisible(match, isStorage(key) && !isExcluded(key));
+            match.setMessage(matchLabel(key));
         };
         sortShown.run();
         net.minecraft.client.gui.components.Button mark = net.minecraft.client.gui.components.Button.builder(markLabel(key), b -> {
@@ -510,6 +578,7 @@ public final class StorageScan {
         }).bounds(x - 92, y, 88, 20).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("slopmatica.storage.scanned_here.tooltip"))).build();
         var widgets = net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen);
         widgets.add(sort);
+        widgets.add(match);
         widgets.add(scan);
         widgets.add(mark);
         openSort = sort;
@@ -528,6 +597,12 @@ public final class StorageScan {
             toggleSorting(k);
             openSort.setMessage(sortLabel(k));
         }
+    }
+
+    private Component matchLabel(String key) {
+        return isMatching(key)
+            ? Component.translatable("slopmatica.storage.match.on").withColor(0xFFFFA040)
+            : Component.translatable("slopmatica.storage.match");
     }
 
     private Component sortLabel(String key) {
@@ -734,6 +809,7 @@ public final class StorageScan {
         gone.forEach(layout::remove);
         gone.forEach(rescan::remove); // What a broken storage container was given has no home now.
         gone.forEach(sorting::remove);
+        gone.forEach(matching::remove);
         contentsChanged();
     }
 
@@ -773,6 +849,7 @@ public final class StorageScan {
         rescan.clear();
         excluded = new java.util.LinkedHashSet<>();
         sorting = new java.util.LinkedHashSet<>();
+        matching = new java.util.LinkedHashSet<>();
         version++;
         if (file == null || !Files.isRegularFile(file)) {
             return;
@@ -797,6 +874,9 @@ public final class StorageScan {
                 if (saved.sorting() != null) {
                     sorting.addAll(saved.sorting());
                 }
+                if (saved.matching() != null) {
+                    matching.addAll(saved.matching());
+                }
             } else { // 0.51-0.53: just the boxes.
                 Map<String, Box> read = GSON.fromJson(json, new TypeToken<LinkedHashMap<String, Box>>() { }.getType());
                 if (read != null) {
@@ -816,7 +896,7 @@ public final class StorageScan {
         try {
             Files.createDirectories(file.getParent());
             Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(tmp, GSON.toJson(new Saved(boxes, List.copyOf(removed), layout, List.copyOf(excluded), layoutFor, List.copyOf(sorting))));
+            Files.writeString(tmp, GSON.toJson(new Saved(boxes, List.copyOf(removed), layout, List.copyOf(excluded), layoutFor, List.copyOf(sorting), List.copyOf(matching))));
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (Exception e) {
             LOGGER.warn("Couldn't save the storage scan {}", file, e);

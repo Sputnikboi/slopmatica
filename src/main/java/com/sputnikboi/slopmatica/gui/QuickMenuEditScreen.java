@@ -35,7 +35,7 @@ public class QuickMenuEditScreen extends Screen {
     private static final int ENTRY_W = 150, ENTRY_H = 20;
     private static final int HEADER_H = 14;
     /** The editor's groups, in order. */
-    private static final List<String> CATEGORIES = List.of("build", "selection", "view", "menus", "online", "other",
+    private static final List<String> CATEGORIES = List.of("build", "selection", "view", "storage", "menus", "online", "other",
         "set_display", "set_building", "set_selection", "set_plan", "custom");
 
     /** One thing in the list: an action, or a setting's ready-made toggle. */

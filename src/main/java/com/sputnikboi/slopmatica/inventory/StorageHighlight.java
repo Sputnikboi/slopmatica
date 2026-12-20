@@ -118,6 +118,7 @@ public final class StorageHighlight {
         homeOnly = true;
         homeFrom = StorageScan.INSTANCE.openKey();
         seen.clear();
+        seen.add(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()); // It may not be scanned yet.
         mc.player.sendOverlayMessage(Component.translatable("slopmatica.storage.put_away.message", g.name(), homes.size()));
     }
 
@@ -136,8 +137,8 @@ public final class StorageHighlight {
     }
 
     private @Nullable Active active(Minecraft mc) {
-        if (homeOnly && !StorageScan.INSTANCE.isSorting(homeFrom)) {
-            off(); // Its container isn't one to sort any more.
+        if (homeOnly && !StorageScan.INSTANCE.isPuttingAway(homeFrom)) {
+            off(); // Its container isn't one to sort (or being matched) any more.
         }
         if (itemId != null && mc.level != null) {
             net.minecraft.world.item.Item item = BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(itemId));
@@ -236,13 +237,19 @@ public final class StorageHighlight {
         String key = StorageScan.INSTANCE.openKey();
         var acc = (AbstractContainerScreenAccessor) screen;
         int left = acc.slopmatica$leftPos(), top = acc.slopmatica$topPos();
-        if (StorageScan.INSTANCE.isSorting(key)) {
-            // To sort: faint green on what has a home to go to, faint red on what hasn't (yet).
+        boolean sorting = StorageScan.INSTANCE.isSorting(key), matching = !sorting && StorageScan.INSTANCE.isMatching(key);
+        if (sorting || matching) {
+            // To sort: faint green on what has a home to go to, faint red on what hasn't (yet). Matching: the same,
+            // on just what doesn't belong here.
             Set<String> homed = INSTANCE.homed(mc);
             for (Slot slot : container.getMenu().slots) {
                 if (!(slot.container instanceof Inventory) && slot.hasItem()) {
+                    String id = BuiltInRegistries.ITEM.getKey(slot.getItem().getItem()).toString();
+                    if (matching && StorageScan.INSTANCE.belongsIn(mc, key, id)) {
+                        continue;
+                    }
                     int x = left + slot.x, y = top + slot.y;
-                    boolean has = homed.contains(BuiltInRegistries.ITEM.getKey(slot.getItem().getItem()).toString());
+                    boolean has = homed.contains(id) || hasHome(mc, id);
                     g.fill(x, y, x + 16, y + 16, has ? 0x3060E070 : 0x40FF4040);
                 }
             }
@@ -252,7 +259,7 @@ public final class StorageHighlight {
             return;
         }
         boolean home = key != null && a.home(key);
-        if (a.homeOnly() && !home && !StorageScan.INSTANCE.isSorting(key)) {
+        if (a.homeOnly() && !home && !StorageScan.INSTANCE.isPuttingAway(key)) {
             return; // Putting away: only what's in the containers to sort is lit, not the same items elsewhere.
         }
         for (Slot slot : container.getMenu().slots) {
@@ -287,6 +294,12 @@ public final class StorageHighlight {
             homedFor = plan;
         }
         return homed;
+    }
+
+    /** An item not in the scan yet whose group (the one it would join) has somewhere to go. */
+    private static boolean hasHome(Minecraft mc, String id) {
+        StorageGroups.Group g = StorageScan.INSTANCE.groupOf(mc, id);
+        return g != null && !StorageScan.INSTANCE.plan(mc).homes(g.id()).isEmpty();
     }
 
     /** The stack is one of the items, or a shulker box or bundle with one inside. */

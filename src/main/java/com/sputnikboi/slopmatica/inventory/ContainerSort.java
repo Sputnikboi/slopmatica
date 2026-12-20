@@ -66,8 +66,14 @@ public final class ContainerSort {
         //#else
         Slot hovered = ((AbstractContainerScreenAccessor) screen).slopmatica$hoveredSlot();
         //#endif
-        if (hovered != null && hovered.hasItem() && StorageScan.INSTANCE.isSorting(StorageScan.INSTANCE.openKey())) {
+        String open = StorageScan.INSTANCE.openKey();
+        if (hovered != null && hovered.hasItem() && StorageScan.INSTANCE.isSorting(open)) {
             StorageHighlight.INSTANCE.sendHome(mc, hovered.getItem()); // A container to sort: where does this go?
+            return true;
+        }
+        if (hovered != null && hovered.hasItem() && !(hovered.container instanceof Inventory) && StorageScan.INSTANCE.isMatching(open)
+            && !StorageScan.INSTANCE.belongsIn(mc, open, net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(hovered.getItem().getItem()).toString())) {
+            StorageHighlight.INSTANCE.sendHome(mc, hovered.getItem()); // Doesn't belong in this storage container: where does it go?
             return true;
         }
         if (hovered != null && hovered.hasItem() && mc.player.isCreative()) {

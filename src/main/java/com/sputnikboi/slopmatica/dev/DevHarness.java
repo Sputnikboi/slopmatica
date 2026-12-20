@@ -352,6 +352,18 @@ public final class DevHarness {
                 var l = com.sputnikboi.slopmatica.placement.Layers.INSTANCE;
                 l.setMode(com.sputnikboi.slopmatica.placement.Layers.Mode.valueOf(parts[1]), Integer.parseInt(parts[2]));
                 l.setLayer(Integer.parseInt(parts[2]));
+            } else if (step.equals("matchinfo") && mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> ms) {
+                // matchinfo: whether the open container is being matched, its groups, and what in it belongs
+                var scan = com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE;
+                String key = scan.openKey();
+                StringBuilder b = new StringBuilder();
+                for (var slot : ms.getMenu().slots) {
+                    if (!(slot.container instanceof net.minecraft.world.entity.player.Inventory) && slot.hasItem()) {
+                        String id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(slot.getItem().getItem()).toString();
+                        b.append(slot.index).append('=').append(id).append(key != null && scan.belongsIn(mc, key, id) ? " fits " : " MISFIT ");
+                    }
+                }
+                LOGGER.info("dev matchinfo {} matching {} storage {} groups {}: {}", key, scan.isMatching(key), scan.isStorage(key), key == null ? null : scan.groupsIn(key), b);
             } else if (step.equals("tosort")) {
                 // tosort: the open container's To Sort button
                 com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.devToSort();

@@ -105,6 +105,12 @@ public record QuickAction(String id, Supplier<Component> label, Supplier<ItemSta
             () -> com.sputnikboi.slopmatica.build.RemovalMarks.INSTANCE.count() > 0);
         add("clear_removal", Items.MILK_BUCKET, mc -> com.sputnikboi.slopmatica.build.RemovalMarks.INSTANCE.clear(), false,
             mc -> com.sputnikboi.slopmatica.build.RemovalMarks.INSTANCE.count() > 0, null);
+        add("storage_scan", Items.BARREL, mc -> {
+            boolean on = !com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.on();
+            com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.setOn(on);
+            SlopmaticaActions.actionBar(Component.translatable(on ? "slopmatica.storage.scanning.now_on" : "slopmatica.storage.scanning.now_off").withColor(SlopmaticaActions.ACCENT));
+        }, false, null, com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE::on);
+        add("storage_screen", Items.CHEST_MINECART, mc -> mc.gui.setScreen(new com.sputnikboi.slopmatica.gui.StorageScanScreen(null)), false, null, null);
         if (Online.available()) {
             add("cloud_browser", Items.FILLED_MAP, mc -> mc.gui.setScreen(new SchematicBrowserScreen(null, true)), false, null, null);
             add("cloud", Items.PHANTOM_MEMBRANE, mc -> mc.gui.setScreen(Online.cloudScreen(null)), false, null, null);
@@ -126,6 +132,9 @@ public record QuickAction(String id, Supplier<Component> label, Supplier<ItemSta
         }
         for (String id : List.of("layer_mode", "layer_up", "layer_down", "layer_here", "spawn_check")) {
             CATEGORY.put(id, "view");
+        }
+        for (String id : List.of("storage_scan", "storage_screen")) {
+            CATEGORY.put(id, "storage");
         }
         for (String id : List.of("menu", "options", "keybinds")) {
             CATEGORY.put(id, "menus");

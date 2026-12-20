@@ -152,11 +152,22 @@ public class SlopmaticaOptionsScreen extends OptionsSubScreen {
         tour.active = minecraft.level != null;
         list.addSmall(tour, null);
 
+        list.addHeader(Component.translatable("slopmatica.options.storage"));
+        list.addSmall(toggle("slopmatica.options.storage_scan", c.storageScan, v -> com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.setOn(v), false),
+            toggle("slopmatica.storage.ender", c.storageScanEnderChest, v -> {
+                c.storageScanEnderChest = v;
+                com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.changed();
+            }, false));
+        list.addSmall(toggle("slopmatica.storage.titles", c.storageTitles, v -> c.storageTitles = v, false),
+            toggle("slopmatica.storage.floating", c.storageFloatingLabels, v -> c.storageFloatingLabels = v, false));
+        list.addSmall(cycle("slopmatica.options.sort_order", SlopmaticaConfig.SortOrder.values(), c.sortOrder, v -> c.sortOrder = v),
+            toggle("slopmatica.options.sort_inventory", c.sortInventory, v -> c.sortInventory = v, false));
+        list.addSmall(Button.builder(Component.translatable("slopmatica.menu.storage"), b -> minecraft.gui.setScreen(new StorageScanScreen(this)))
+            .tooltip(Tooltip.create(Component.translatable("slopmatica.menu.storage.tooltip"))).width(WIDE).build(), null);
+
         list.addHeader(Component.translatable("slopmatica.options.other"));
         Button importButton = Button.builder(Component.translatable("slopmatica.options.import_litematica"), b -> minecraft.gui.setScreen(new LitematicaImportScreen(this)))
             .tooltip(Tooltip.create(Component.translatable("slopmatica.options.import_litematica.tooltip"))).width(WIDE).build();
-        list.addSmall(cycle("slopmatica.options.sort_order", SlopmaticaConfig.SortOrder.values(), c.sortOrder, v -> c.sortOrder = v),
-            toggle("slopmatica.options.sort_inventory", c.sortInventory, v -> c.sortInventory = v, false));
         if (Online.available()) {
             list.addSmall(toggle("slopmatica.options.telemetry", c.telemetry, v -> c.telemetry = v, false).createButton(minecraft.options), importButton);
         } else {
