@@ -38,10 +38,11 @@ public final class MaterialPanels {
     private static final int DEFAULT_TOP = 70;
     /** How often the list is remade from the live counts (for what you carry, which isn't tracked). */
     private static final long REFRESH_MS = 250;
+    private static final long RECOUNT_MS = 1000;
     private static final int BUTTON = 10;
 
     /** The live counts (counted once, then kept up to date block by block) and the list last made from them. */
-    private record Cached(MaterialList.Live live, MaterialList list, long time) {
+    private record Cached(MaterialList.Live live, MaterialList list, long time, long counted) {
     }
 
     private final Map<Placement, Cached> cache = new WeakHashMap<>();
@@ -85,12 +86,14 @@ public final class MaterialPanels {
         }
         Cached c = cache.get(p);
         long now = Util.getMillis();
-        if (c == null || !c.live().valid() || c.live().transform != p.transform()) {
+        // Counting a big build takes a while, and flying past one loads chunks all the time: once a second will do.
+        boolean stale = c != null && (!c.live().valid() || c.live().transform != p.transform());
+        if (c == null || stale && now - c.counted() > RECOUNT_MS) {
             MaterialList.Live live = MaterialList.Live.count(p, mc.level);
-            c = new Cached(live, live.list(mc.player.getInventory()), now);
+            c = new Cached(live, live.list(mc.player.getInventory()), now, Util.getMillis());
             cache.put(p, c);
         } else if (now - c.time() > REFRESH_MS) {
-            c = new Cached(c.live(), c.live().list(mc.player.getInventory()), now);
+            c = new Cached(c.live(), c.live().list(mc.player.getInventory()), now, c.counted());
             cache.put(p, c);
         }
         return c.list();

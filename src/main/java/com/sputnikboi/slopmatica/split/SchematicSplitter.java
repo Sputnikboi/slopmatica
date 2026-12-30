@@ -11,7 +11,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.DoubleConsumer;
 import net.minecraft.core.BlockPos;
@@ -36,7 +35,8 @@ public final class SchematicSplitter {
     /** Bigger boxes would take too much memory (4 bytes a block): crop first. */
     public static final long MAX_CELLS = 24_000_000L;
 
-    private static final Map<Schematic, Split> CACHE = new WeakHashMap<>();
+    /** The last split made; only one, and soft: each holds its whole schematic and a label for every block. */
+    private static java.lang.ref.SoftReference<Split> last = new java.lang.ref.SoftReference<>(null);
 
     private SchematicSplitter() {
     }
@@ -180,14 +180,14 @@ public final class SchematicSplitter {
 
     /** The split of {@code box} of a schematic, worked out in the background (or remembered from last time). */
     public static synchronized CompletableFuture<Split> split(Schematic schematic, BoundingBox box, DoubleConsumer progress) {
-        Split cached = CACHE.get(schematic);
-        if (cached != null && cached.box.equals(box)) {
+        Split cached = last.get();
+        if (cached != null && cached.schematic == schematic && cached.box.equals(box)) {
             return CompletableFuture.completedFuture(cached);
         }
         return CompletableFuture.supplyAsync(() -> {
             Split split = run(schematic, box, progress);
             synchronized (SchematicSplitter.class) {
-                CACHE.put(schematic, split);
+                last = new java.lang.ref.SoftReference<>(split);
             }
             return split;
         }, Util.backgroundExecutor());

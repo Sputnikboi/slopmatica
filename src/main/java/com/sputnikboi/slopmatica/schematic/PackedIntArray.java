@@ -13,7 +13,16 @@ public final class PackedIntArray {
 
     /** All zeros, ready to {@link #set}. */
     public PackedIntArray(int bits, long size) {
-        this(bits, size, new long[(int) ((size * bits + 63) / 64)]);
+        this(bits, size, new long[longsFor(bits, size)]);
+    }
+
+    /** Refuses sizes that can't be held, before trying to: a damaged file can claim any. */
+    private static int longsFor(int bits, long size) {
+        long longs = (size * bits + 63) / 64;
+        if (size < 0 || size > Integer.MAX_VALUE || longs * 8 > Runtime.getRuntime().maxMemory() / 2) {
+            throw new IllegalArgumentException(String.format(java.util.Locale.ROOT, "too big to load: %,d blocks", size));
+        }
+        return (int) longs;
     }
 
     public PackedIntArray(int bits, long size, long[] data) {

@@ -34,7 +34,12 @@ public final class SlopmaticaClient implements ClientModInitializer {
         renderer.restoreHidden();
         PlacementManager.INSTANCE.addListener(renderer::onPlacementsChanged);
         PlacementManager.INSTANCE.addListener(PlacementStore.INSTANCE::markDirty);
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, mc) -> PlacementStore.INSTANCE.onJoin(mc));
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, mc) -> {
+            com.sputnikboi.slopmatica.view.UndoStack.INSTANCE.clear();
+            com.sputnikboi.slopmatica.placement.Layers.INSTANCE.onJoin(String.valueOf(PlacementStore.storeFile(mc, "placements")));
+            com.sputnikboi.slopmatica.build.ReplaceBlock.INSTANCE.onJoin();
+            PlacementStore.INSTANCE.onJoin(mc);
+        });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> {
             PlacementView.INSTANCE.exit(mc);
             PlacementStore.INSTANCE.onDisconnect();

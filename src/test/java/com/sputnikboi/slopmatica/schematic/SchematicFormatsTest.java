@@ -256,4 +256,45 @@ class SchematicFormatsTest {
         assertThrows(IOException.class, () -> SlopmaticFormat.decode(new byte[] {0, 2}, 2, 3));   // too short
         assertThrows(IOException.class, () -> SlopmaticFormat.decode(new byte[] {0, (byte) 0x80}, 2, 3)); // truncated varint
     }
+
+    /** WorldEdit's version 2 files: entities at their old world position, the copied corner in Offset. */
+    @Test
+    void oldWorldEditEntitiesLandInTheBuild() throws Exception {
+        CompoundTag root = new CompoundTag();
+        root.putInt("Version", 2);
+        root.putInt("DataVersion", 2586); // 1.16.5
+        root.putShort("Width", (short) 4);
+        root.putShort("Height", (short) 4);
+        root.putShort("Length", (short) 4);
+        root.putIntArray("Offset", new int[] {100, 64, -200});
+        CompoundTag palette = new CompoundTag();
+        palette.putInt("minecraft:oak_sign[rotation=0]", 0);
+        root.put("Palette", palette);
+        root.putByteArray("BlockData", new byte[64]);
+        CompoundTag sign = new CompoundTag();
+        sign.putString("Id", "minecraft:sign");
+        sign.putIntArray("Pos", new int[] {1, 0, 1});
+        sign.putString("Text1", "{\"text\":\"hello\"}");
+        ListTag tiles = new ListTag();
+        tiles.add(sign);
+        root.put("BlockEntities", tiles);
+        ListTag entities = new ListTag();
+        for (double[] at : new double[][] {{101.5, 65, -197.5}, {2.5, 1, 1.5}}) {
+            CompoundTag stand = new CompoundTag();
+            stand.putString("Id", "minecraft:armor_stand");
+            stand.put("Pos", EntityData.doubles(at));
+            entities.add(stand);
+        }
+        root.put("Entities", entities);
+        RawSchematic raw = SpongeFormat.parse(root, "old");
+        List<EntityData> read = raw.regions().getFirst().entities();
+        assertEquals(new net.minecraft.world.phys.Vec3(1.5, 1, 2.5), read.get(0).pos());
+        assertEquals(new BlockPos(1, 1, 2), read.get(0).blockPos());
+        assertEquals(new net.minecraft.world.phys.Vec3(2.5, 1, 1.5), read.get(1).pos(), "already from the corner");
+
+        // And the sign's text, in the form this version reads.
+        CompoundTag tile = Schematic.fromRaw(raw, Path.of("old.schem")).regions().getFirst().tileEntityAt(1, 0, 1);
+        assertTrue(tile.getCompound("front_text").isPresent(), tile.toString());
+        assertTrue(tile.toString().contains("hello"), tile.toString());
+    }
 }

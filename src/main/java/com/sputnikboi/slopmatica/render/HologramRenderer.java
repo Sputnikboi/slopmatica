@@ -380,16 +380,17 @@ public final class HologramRenderer {
             if (!placement.visible() || !placement.inDimension(level)) {
                 continue;
             }
-            BoundingBox box = placement.transform().worldBounds();
-            int y0 = Math.max(SectionPos.blockToSectionCoord(box.minY()), minSectionY);
-            int y1 = Math.min(SectionPos.blockToSectionCoord(box.maxY()), maxSectionY);
-            for (int sx = SectionPos.blockToSectionCoord(box.minX()); sx <= SectionPos.blockToSectionCoord(box.maxX()); sx++) {
-                for (int sz = SectionPos.blockToSectionCoord(box.minZ()); sz <= SectionPos.blockToSectionCoord(box.maxZ()); sz++) {
-                    for (int sy = y0; sy <= y1; sy++) {
-                        long key = SectionPos.asLong(sx, sy, sz);
-                        if (!wanted.containsKey(key)) {
-                            Section existing = sections.remove(key);
-                            wanted.put(key, existing != null ? existing : new Section(key));
+            for (BoundingBox box : placement.transform().regionBounds()) { // Not the box around them all: they can be far apart.
+                int y0 = Math.max(SectionPos.blockToSectionCoord(box.minY()), minSectionY);
+                int y1 = Math.min(SectionPos.blockToSectionCoord(box.maxY()), maxSectionY);
+                for (int sx = SectionPos.blockToSectionCoord(box.minX()); sx <= SectionPos.blockToSectionCoord(box.maxX()); sx++) {
+                    for (int sz = SectionPos.blockToSectionCoord(box.minZ()); sz <= SectionPos.blockToSectionCoord(box.maxZ()); sz++) {
+                        for (int sy = y0; sy <= y1; sy++) {
+                            long key = SectionPos.asLong(sx, sy, sz);
+                            if (!wanted.containsKey(key)) {
+                                Section existing = sections.remove(key);
+                                wanted.put(key, existing != null ? existing : new Section(key));
+                            }
                         }
                     }
                 }

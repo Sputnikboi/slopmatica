@@ -24,20 +24,22 @@ public final class CustomGrouping {
     /** Renames a group (to another group's name: merges them). A blank name goes back to the suggested name. */
     public static void rename(StorageGroups.Group group, String name) {
         ensure();
+        StorageScan.INSTANCE.regroup(java.util.List.of(group));
         SlopmaticaConfig c = SlopmaticaConfig.get();
         String old = group.name().getString();
         String now = name.strip();
         if (!now.isEmpty()) {
             c.storageCustomItems.replaceAll((id, g) -> g.equalsIgnoreCase(old) ? now : g);
         }
-        if (!group.id().startsWith("custom:")) {
-            for (String id : group.id().split("\\|")) {
-                if (now.isEmpty()) {
-                    c.storageCustomNames.remove(id);
-                } else {
-                    c.storageCustomNames.put(id, now);
-                }
+        for (String id : group.from()) {
+            if (now.isEmpty()) {
+                c.storageCustomNames.remove(id);
+            } else {
+                c.storageCustomNames.put(id, now);
             }
+        }
+        if (group.from().isEmpty() && !now.isEmpty()) {
+            StorageScan.INSTANCE.regroup(group.id(), "custom:" + now.toLowerCase(java.util.Locale.ROOT));
         }
         done(c);
     }
@@ -70,6 +72,7 @@ public final class CustomGrouping {
     /** Forgets every rename and move. */
     public static void reset() {
         SlopmaticaConfig c = SlopmaticaConfig.get();
+        StorageScan.INSTANCE.regroup(StorageScan.INSTANCE.plan(net.minecraft.client.Minecraft.getInstance()).groups());
         c.storageCustomNames.clear();
         c.storageCustomItems.clear();
         done(c);

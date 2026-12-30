@@ -30,7 +30,8 @@ public record EntityData(Vec3 pos, BlockPos blockPos, CompoundTag nbt) {
     public static EntityData fromRelativeNbt(CompoundTag tag) {
         ListTag pos = tag.getListOrEmpty("Pos");
         Vec3 p = new Vec3(pos.getDoubleOr(0, 0), pos.getDoubleOr(1, 0), pos.getDoubleOr(2, 0));
-        int[] bp = tag.getIntArray(BLOCK_POS).filter(a -> a.length == 3).orElse(null);
+        int[] bp = tag.getIntArray(BLOCK_POS).filter(a -> a.length == 3).orElseGet(() -> tag.contains("TileX") // Its name before 1.21.
+            ? new int[] {tag.getIntOr("TileX", 0), tag.getIntOr("TileY", 0), tag.getIntOr("TileZ", 0)} : null);
         return new EntityData(p, bp != null ? new BlockPos(bp[0], bp[1], bp[2]) : BlockPos.containing(p), tag);
     }
 

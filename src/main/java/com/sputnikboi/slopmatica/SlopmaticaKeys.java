@@ -282,31 +282,37 @@ public final class SlopmaticaKeys {
             Clipboard.INSTANCE.paste(mc);
         }
         while (pressed(CLEAR_SELECTION)) {
+            com.sputnikboi.slopmatica.view.UndoStack.INSTANCE.saveSelection();
             Selection.INSTANCE.clear();
         }
         Placement p = PlacementManager.INSTANCE.selected().orElse(null);
         while (pressed(MOVE_HERE)) {
             if (p != null && mc.player != null) {
+                com.sputnikboi.slopmatica.view.UndoStack.INSTANCE.saveBuild(p);
                 SlopmaticaActions.moveOriginPointTo(p, mc.player.blockPosition(), feedback);
             }
         }
         while (pressed(NUDGE_FORWARD)) {
             if (p != null && mc.player != null) {
+                com.sputnikboi.slopmatica.view.UndoStack.INSTANCE.saveBuild(p);
                 SlopmaticaActions.nudge(p, mc.player.getNearestViewDirection(), 1, feedback);
             }
         }
         while (pressed(NUDGE_BACK)) {
             if (p != null && mc.player != null) {
+                com.sputnikboi.slopmatica.view.UndoStack.INSTANCE.saveBuild(p);
                 SlopmaticaActions.nudge(p, mc.player.getNearestViewDirection().getOpposite(), 1, feedback);
             }
         }
         while (pressed(ROTATE)) {
             if (p != null) {
+                com.sputnikboi.slopmatica.view.UndoStack.INSTANCE.saveBuild(p);
                 SlopmaticaActions.rotate(p, Rotation.CLOCKWISE_90, feedback);
             }
         }
         while (pressed(MIRROR)) {
             if (p != null) {
+                com.sputnikboi.slopmatica.view.UndoStack.INSTANCE.saveBuild(p);
                 SlopmaticaActions.setMirror(p, SlopmaticaActions.nextMirror(p.transform().mirror()), feedback);
             }
         }

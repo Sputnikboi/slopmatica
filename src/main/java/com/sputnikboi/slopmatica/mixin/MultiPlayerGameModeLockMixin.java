@@ -25,7 +25,11 @@ abstract class MultiPlayerGameModeLockMixin {
 
     @Inject(method = "useItemOn", at = @At("HEAD"), cancellable = true)
     private void slopmatica$lockUse(LocalPlayer player, InteractionHand hand, BlockHitResult hit, CallbackInfoReturnable<InteractionResult> cir) {
-        if (SelectionLock.blocksUse(hand, hit)) {
+        if (SelectionLock.active() && SelectionLock.usedInAir(player.getItemInHand(hand))) {
+            if (SelectionLock.outside(hit)) {
+                cir.setReturnValue(InteractionResult.PASS); // Leaves the block alone, and vanilla goes on to eat, draw, throw...
+            }
+        } else if (SelectionLock.blocksUse(hand, hit)) {
             cir.setReturnValue(InteractionResult.FAIL);
         }
     }

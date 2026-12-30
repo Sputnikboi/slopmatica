@@ -22,6 +22,9 @@ public final class LogRedactor {
     /** The integrated server's "Name[local:E:1a2b] logged in with entity id 1 at (x, y, z)". */
     private static final Pattern JOINED_AT = Pattern.compile("(logged in with entity id \\d+) at \\([^)]*\\)");
 
+    /** Chat as a singleplayer or LAN world's own server logs it: "[12:00:00] [Server thread/INFO]: <Bob> hi". */
+    private static final Pattern SERVER_CHAT = Pattern.compile("^\\[[^\\]]*] \\[[^\\]]*](?: \\([^)]*\\))?:? (?:\\[[^\\]]*] )*<[^<>]{1,60}> ");
+
     private LogRedactor() {
     }
 
@@ -41,7 +44,7 @@ public final class LogRedactor {
         }
         StringBuilder out = new StringBuilder(log.length());
         for (String line : log.split("\n", -1)) {
-            if (line.contains("[CHAT]")) {
+            if (line.contains("[CHAT]") || line.contains("[Not Secure]") || SERVER_CHAT.matcher(line).find()) {
                 continue;
             }
             for (var p : patterns) {

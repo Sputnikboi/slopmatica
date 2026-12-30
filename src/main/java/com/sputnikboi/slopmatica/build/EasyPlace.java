@@ -32,6 +32,7 @@ import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.BlockHitResult;
@@ -161,6 +162,10 @@ public final class EasyPlace {
     /** Right click has been held since Easy Place last placed something. */
     private boolean holding;
 
+    public boolean holding() {
+        return holding;
+    }
+
     /** Client tick: letting go of right click ends a held Easy Place run. */
     public void tick(Minecraft mc) {
         if (holding && !mc.options.keyUse.isDown()) {
@@ -241,7 +246,7 @@ public final class EasyPlace {
         // Without turning, only the way the player already faces counts.
         float[] yaws = mayTurn ? YAWS : new float[] {player.getYRot()};
         float[] pitches = mayTurn ? PITCHES : new float[] {player.getXRot()};
-        Search search = bestCandidate(player, level, pos, want, addTo ? here : null, stack, yaws, pitches);
+        Search search = bestCandidate(player, level, pos, want, addTo ? here : null, stack, yaws, pitches, false);
         Candidate best = search.best;
         if (best == null) {
             // Say what actually stopped it: you standing there, reach, or nothing to click.
@@ -251,10 +256,22 @@ public final class EasyPlace {
         if (!mayTurn && best.result() != want) {
             // Say which way would work rather than placing it wrong. "Better", not "exact": some
             // properties (a stair's corner shape) only come from neighbours and never match yet.
-            Candidate needed = bestCandidate(player, level, pos, want, addTo ? here : null, stack, YAWS, PITCHES).best;
+            Candidate needed = bestCandidate(player, level, pos, want, addTo ? here : null, stack, YAWS, PITCHES, false).best;
             if (needed != null && needed.score() > best.score()) {
                 String look = Direction.fromYRot(needed.yaw()).getName() + (needed.pitch() > 45 ? ", looking down" : needed.pitch() < -45 ? ", looking up" : "");
                 return Component.translatable("slopmatica.easy_place.face", look);
+            }
+        }
+        if (best.result() != want) {
+            // Never put a wrong block in: a wall torch without its wall would become a standing one, a log lying on its
+            // side with only floor under it would stand up. Something beside it has to be there first.
+            Candidate ideal = bestCandidate(player, level, pos, want, addTo ? here : null, stack, YAWS, PITCHES, true).best;
+            if (best.score() == 0 || ideal != null && ideal.score() > best.score()) {
+                return Component.translatable("slopmatica.easy_place.needs_side", want.getBlock().getName());
+            }
+            if (want.hasProperty(BlockStateProperties.CHEST_TYPE) && want.getValue(BlockStateProperties.CHEST_TYPE) == ChestType.SINGLE
+                && best.result().getValue(BlockStateProperties.CHEST_TYPE) != ChestType.SINGLE) {
+                return Component.translatable("slopmatica.easy_place.sneak_chest", want.getBlock().getName());
             }
         }
         if (!holdItem(mc, player, item)) {
@@ -288,7 +305,7 @@ public final class EasyPlace {
         boolean mayTurn = SlopmaticaConfig.get().easyPlaceRotate;
         float[] yaws = mayTurn ? YAWS : new float[] {player.getYRot()};
         float[] pitches = mayTurn ? PITCHES : new float[] {player.getXRot()};
-        Candidate best = bestCandidate(player, level, pos, want, null, stack.copyWithCount(1), yaws, pitches).best;
+        Candidate best = bestCandidate(player, level, pos, want, null, stack.copyWithCount(1), yaws, pitches, false).best;
         if (best == null) {
             return false;
         }
@@ -312,7 +329,7 @@ public final class EasyPlace {
                 return true;
             }
         }
-        return false;
+        return player.getOffhandItem().is(item);
     }
 
     /** Turns the player for one placement, here and on the server. */
@@ -357,9 +374,10 @@ public final class EasyPlace {
      * lower and upper part of its face (slabs, stairs, trapdoors), each way to face (stairs,
      * furnaces, pistons...). Exactly the wanted state wins; otherwise the closest match.
      * {@code addTo}, when set, is the block already there to place more into (see {@link #buildsUpTo}).
+     * {@code anywhere}: as if there were something to click on every side, to see what is held back by a missing neighbour.
      */
     private static Search bestCandidate(LocalPlayer player, ClientLevel level, BlockPos pos, BlockState want, @Nullable BlockState addTo,
-                                        ItemStack stack, float[] yaws, float[] pitches) {
+                                        ItemStack stack, float[] yaws, float[] pitches, boolean anywhere) {
         float savedYaw = player.getYRot(), savedPitch = player.getXRot();
         Search search = new Search(player, level, pos, want, addTo, stack, yaws, pitches);
         try {
@@ -377,7 +395,7 @@ public final class EasyPlace {
             // Click the spot itself, on any of its faces: a block being added to (the slab's own
             // top) or, with angel placement, the empty spot, which is placed into, so the block
             // appears right there, floating if need be. Creative always allows it.
-            if (addTo != null || SlopmaticaConfig.get().easyPlaceAngel || player.getAbilities().instabuild) {
+            if (addTo != null || anywhere || SlopmaticaConfig.get().easyPlaceAngel || player.getAbilities().instabuild) {
                 for (Direction face : Direction.values()) {
                     if (search.tryFace(pos, face, face)) {
                         return search;
@@ -519,6 +537,11 @@ public final class EasyPlace {
                 mc.gameMode.handleContainerInput(player.inventoryMenu.containerId, slot, inventory.getSelectedSlot(), ContainerInput.SWAP, player);
                 return true;
             }
+        }
+        if (player.getOffhandItem().is(item)) {
+            // The offhand is slot 45 of the inventory menu; what was in the main hand goes there.
+            mc.gameMode.handleContainerInput(player.inventoryMenu.containerId, 45, inventory.getSelectedSlot(), ContainerInput.SWAP, player);
+            return true;
         }
         if (player.hasInfiniteMaterials()) {
             // Creative: a fresh one, into an empty hotbar slot if there is one, so nothing in hand is lost.

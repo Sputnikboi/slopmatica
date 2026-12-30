@@ -329,8 +329,15 @@ public final class SlopmaticaConfig {
         Path file = path();
         try {
             Files.createDirectories(file.getParent());
-            try (Writer writer = Files.newBufferedWriter(file)) {
+            // Beside it first: a crash halfway through must not cost every setting.
+            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+            try (Writer writer = Files.newBufferedWriter(tmp)) {
                 GSON.toJson(this, writer);
+            }
+            try {
+                Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException e) {
             LOGGER.error("Could not save {}", file, e);
@@ -340,6 +347,15 @@ public final class SlopmaticaConfig {
         }
         if (cloudProfileSync && cloudProfile != null) {
             com.sputnikboi.slopmatica.online.Online.settingsSaved();
+        }
+    }
+
+    /** Copies a file that can't be read to {@code <name>.bad}, before a new one is saved over it. */
+    public static void keepBad(Path file) {
+        try {
+            Files.copy(file, file.resolveSibling(file.getFileName() + ".bad"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            LOGGER.warn("Could not keep a copy of {}", file, e);
         }
     }
 
@@ -357,6 +373,7 @@ public final class SlopmaticaConfig {
                 }
             } catch (IOException | JsonParseException e) {
                 LOGGER.error("Could not read {}; using defaults", file, e);
+                keepBad(file);
             }
         }
         return new SlopmaticaConfig();

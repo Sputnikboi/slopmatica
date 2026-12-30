@@ -116,6 +116,8 @@ public final class ContainerSort {
                 }
             }
         }
+        // Clicking a stack onto a bundle packs it inside: bundles stay where they are, and the rest sorts around them.
+        region.removeIf(slot -> slot.getItem().has(net.minecraft.core.component.DataComponents.BUNDLE_CONTENTS));
         if (region.isEmpty()) {
             return false;
         }

@@ -33,8 +33,6 @@ import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.EnderChestBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -108,6 +106,8 @@ public final class StorageScan {
     private @Nullable Path loadedFile;
     private @Nullable String openKey;
     private @Nullable Box openBox;
+    /** How many slots the block's own menu has. */
+    private int openSlots;
     private @Nullable Object openScreen;
     private @Nullable Component openTitle;
     private int version;
@@ -262,7 +262,7 @@ public final class StorageScan {
         load(mc);
         rescan.clear();
         boxes.forEach((k, b) -> {
-            if (b.pos() != null) {
+            if (b.pos() != null && !excluded.contains(k)) {
                 rescan.add(k);
             }
         });
@@ -302,6 +302,7 @@ public final class StorageScan {
     public void toggleExcluded(String key) {
         if (!excluded.remove(key)) {
             excluded.add(key);
+            rescan.remove(key);
             boxes.remove(key);
             layout.remove(key);
             sorting.remove(key);
@@ -439,7 +440,9 @@ public final class StorageScan {
         if (layoutFor == null) {
             layoutFor = sig;
         } else if (!layoutFor.equals(sig)) {
-            layout.clear();
+            if (!sig.equals("CUSTOM:" + layoutFor)) { // Making a grouping your own keeps its layout.
+                layout.clear();
+            }
             layoutFor = sig;
             save();
         }
@@ -449,6 +452,7 @@ public final class StorageScan {
         for (int i = 0; i < groups.size(); i++) {
             index.put(groups.get(i).id(), i);
         }
+        adopt(groups, index);
         Map<String, Integer> slots = new java.util.HashMap<>();
         bins.forEach(b -> slots.put(b.key(), b.slots()));
         Map<String, List<StoragePlan.Piece>> pieces = new LinkedHashMap<>();
@@ -507,6 +511,46 @@ public final class StorageScan {
         plan = new Plan(labels, groups, new StoragePlan.Result(pieces, unplaced, spare), bins, outgrown, homes, names);
         planFor = key;
         return plan;
+    }
+
+    /**
+     * Layout entries that name a custom group by the suggested groups in it ("a|b"; how they were all saved up to 0.65,
+     * and how {@link #regroup} leaves them) get that group's own id, as soon as something in it is scanned.
+     */
+    private void adopt(List<StorageGroups.Group> groups, Map<String, Integer> index) {
+        Map<String, StorageGroups.Group> bySuggested = new java.util.HashMap<>();
+        groups.forEach(g -> g.from().forEach(id -> bySuggested.putIfAbsent(id, g)));
+        boolean[] any = {false};
+        layout.replaceAll((key, here) -> {
+            if (here.stream().allMatch(p -> index.containsKey(p.group()))) {
+                return here;
+            }
+            Map<String, Placed> out = new LinkedHashMap<>();
+            for (Placed p : here) {
+                StorageGroups.Group g = index.containsKey(p.group()) ? null
+                    : java.util.Arrays.stream(p.group().split("\\|")).map(bySuggested::get).filter(Objects::nonNull).findFirst().orElse(null);
+                if (g == null && p.group().startsWith("custom:")) { // Ones the player made kept their capitals.
+                    Integer i = index.get(p.group().toLowerCase(java.util.Locale.ROOT));
+                    g = i == null ? null : groups.get(i);
+                }
+                Placed now = g == null ? p : new Placed(g.id(), g.name().getString(), p.part(), p.parts(), p.manual());
+                any[0] |= g != null;
+                out.putIfAbsent(now.group(), now);
+            }
+            return new ArrayList<>(out.values());
+        });
+        if (any[0]) {
+            save();
+        }
+    }
+
+    /** Before groups get other names: has the layout name them by the suggested groups in them, which stay. */
+    void regroup(List<StorageGroups.Group> groups) {
+        groups.stream().filter(g -> !g.from().isEmpty()).forEach(g -> regroup(g.id(), String.join("|", g.from())));
+    }
+
+    void regroup(String from, String to) {
+        layout.values().forEach(l -> l.replaceAll(p -> p.group().equals(from) ? new Placed(to, p.name(), p.part(), p.parts(), p.manual()) : p));
     }
 
     /** Shares the groups {@code ids} (in group order) out over {@code bins}, into the layout. */
@@ -707,8 +751,9 @@ public final class StorageScan {
         if (!on() || mc.level == null) {
             return;
         }
-        BlockPos pos = lastUsed != null && System.currentTimeMillis() - lastUsedAt < 3000 ? lastUsed
-            : mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK ? hit.getBlockPos() : null;
+        // Not whatever is being looked at: a menu opened by a command would replace that chest's record.
+        BlockPos pos = lastUsed != null && System.currentTimeMillis() - lastUsedAt < 3000 ? lastUsed : null;
+        openSlots = 27;
         lastUsed = null;
         if (pos == null || !(mc.level.getBlockEntity(pos) instanceof net.minecraft.world.Container) && !(mc.level.getBlockState(pos).getBlock() instanceof EnderChestBlock)) {
             return; // Not opened from a block (a minecart, a donkey...): nowhere to pin it.
@@ -723,14 +768,42 @@ public final class StorageScan {
             openBox = new Box("", null, title.getString(), 0, Map.of(), 0);
             return;
         }
+        openSlots = mc.level.getBlockEntity(pos) instanceof net.minecraft.world.Container container ? container.getContainerSize() : 0;
         if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
+            openSlots *= 2;
             BlockPos other = pos.relative(ChestBlock.getConnectedDirection(state));
             if (other.compareTo(pos) < 0) {
+                BlockPos swap = pos;
                 pos = other; // Either half of a double chest is the same box.
+                other = swap;
             }
+            load(mc);
+            absorb(dim + " " + other.getX() + " " + other.getY() + " " + other.getZ(), dim + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ(), pos);
         }
         openKey = dim + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ();
         openBox = new Box(dim, List.of(pos.getX(), pos.getY(), pos.getZ()), title.getString(), 0, Map.of(), 0);
+    }
+
+    /** A single chest made into a double one goes by its other half now: what was recorded and set for it moves along. */
+    private void absorb(String from, String to, BlockPos pos) {
+        Box old = boxes.remove(from);
+        if (old == null) {
+            return;
+        }
+        Box there = boxes.get(to);
+        long mark = there != null && there.storage() > 0 ? there.storage() : old.storage();
+        Box base = there != null ? there : old;
+        boxes.put(to, new Box(old.dim(), List.of(pos.getX(), pos.getY(), pos.getZ()), base.label(), base.slots(), base.items(), mark));
+        List<Placed> placed = layout.remove(from);
+        if (placed != null) {
+            layout.putIfAbsent(to, placed);
+        }
+        for (java.util.Set<String> set : List.of(rescan, sorting, matching, excluded)) {
+            if (set.remove(from)) {
+                set.add(to);
+            }
+        }
+        contentsChanged();
     }
 
     /** While a scanned container is open, keep its record in step with what's in it. */
@@ -756,6 +829,10 @@ public final class StorageScan {
             add(items, slot.getItem());
         }
         load(mc);
+        if (slots != openSlots) {
+            openKey = null; // Another menu than the block's own (a server's, opened by clicking it).
+            return;
+        }
         if (excluded.contains(openKey)) {
             return;
         }
@@ -781,7 +858,11 @@ public final class StorageScan {
      * dimension whose block no longer holds items. Its contents went with it, so it mustn't be counted or outlined.
      */
     private void forgetBroken(Minecraft mc) {
-        if (mc.level == null || loadedFile == null || boxes.isEmpty()) {
+        if (mc.level == null || !on()) {
+            return;
+        }
+        load(mc); // Or, just after joining another world, the last one's containers would be looked for in this one.
+        if (loadedFile == null || boxes.isEmpty()) {
             return;
         }
         String dim = mc.level.dimension().identifier().toString();
@@ -885,6 +966,7 @@ public final class StorageScan {
             }
         } catch (Exception e) {
             LOGGER.warn("Couldn't read the storage scan {}", file, e);
+            com.sputnikboi.slopmatica.config.SlopmaticaConfig.keepBad(file); // The next save would replace it.
         }
     }
 

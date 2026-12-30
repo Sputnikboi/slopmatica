@@ -23,6 +23,9 @@ import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.block.state.properties.StairsShape;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -225,5 +228,27 @@ class PlacementTest {
         tag.putInt("y", y);
         tag.putInt("z", z);
         return tag;
+    }
+
+    /** In a mirror left is right: double chests stay whole and corner stairs keep fitting. */
+    @Test
+    void mirroringSwapsLeftAndRight() {
+        for (Mirror mirror : new Mirror[] {Mirror.LEFT_RIGHT, Mirror.FRONT_BACK}) {
+            for (Direction facing : Direction.Plane.HORIZONTAL) {
+                BlockState left = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, facing).setValue(ChestBlock.TYPE, ChestType.LEFT);
+                BlockState mirrored = Mirrors.mirror(left, mirror);
+                assertEquals(ChestType.RIGHT, mirrored.getValue(ChestBlock.TYPE));
+                // The other half is still where the chest looks for it.
+                assertEquals(mirror.mirror(ChestBlock.getConnectedDirection(left)), ChestBlock.getConnectedDirection(mirrored));
+                for (StairsShape shape : StairsShape.values()) {
+                    BlockState stair = Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, facing).setValue(StairBlock.SHAPE, shape);
+                    BlockState once = Mirrors.mirror(stair, mirror);
+                    assertEquals(mirror.mirror(facing), once.getValue(StairBlock.FACING));
+                    assertEquals(shape.getSerializedName().replace("left", "?").replace("right", "left").replace("?", "right"),
+                        once.getValue(StairBlock.SHAPE).getSerializedName());
+                    assertEquals(stair, Mirrors.mirror(once, mirror), "twice is back again");
+                }
+            }
+        }
     }
 }

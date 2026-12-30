@@ -92,15 +92,6 @@ public class MaterialListScreen extends Screen {
         layout.arrangeElements();
     }
 
-    /** 1234 -> "1,234 (19×64 + 18)", so you know how many stacks to grab. */
-    private static String amount(int n) {
-        if (n < 64) {
-            return Integer.toString(n);
-        }
-        int stacks = n / 64, rest = n % 64;
-        return String.format(Locale.ROOT, "%,d (%d×64%s)", n, stacks, rest == 0 ? "" : " + " + rest);
-    }
-
     @Override
     protected void repositionElements() {
         layout.arrangeElements();
@@ -163,8 +154,8 @@ public class MaterialListScreen extends Screen {
                 graphics.text(font, label, getContentRight() - 4 - font.width(label), y - 4, IGNORED_COLOR);
                 return;
             }
-            String missing = entry.missing() == 0 ? "done" : amount(entry.missing()) + " missing";
-            String detail = "of " + amount(entry.total()) + "   have " + amount(entry.have());
+            String missing = entry.missing() == 0 ? "done" : MaterialList.amount(entry.item(), entry.missing()) + " missing";
+            String detail = "of " + MaterialList.amount(entry.item(), entry.total()) + "   have " + MaterialList.amount(entry.item(), entry.have());
             int detailWidth = font.width(detail);
             int missingWidth = font.width(missing);
             int right = getContentRight() - 4;

@@ -4,6 +4,7 @@ import com.sputnikboi.slopmatica.SlopmaticaActions;
 import com.sputnikboi.slopmatica.build.PlacementBuilder;
 import com.sputnikboi.slopmatica.placement.Placement;
 import com.sputnikboi.slopmatica.placement.PlacementManager;
+import com.sputnikboi.slopmatica.placement.PlacementStore;
 import java.util.Locale;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
@@ -38,6 +39,9 @@ public class PlacementsScreen extends Screen {
     private Button visibilityButton;
     private Button mirrorButton;
     private Button[] placementButtons;
+    private Button unloadButton;
+    /** The clicked entry whose file is gone; only Unload does anything for it. */
+    private PlacementStore.@Nullable Missing missing;
 
     public PlacementsScreen(@Nullable Screen parent) {
         super(Component.translatable("slopmatica.placements.title"));
@@ -56,21 +60,37 @@ public class PlacementsScreen extends Screen {
         visibilityButton = row1.addChild(button("", p -> SlopmaticaActions.setVisible(p, !p.visible(), this::status)));
         Button moveHere = row1.addChild(button("slopmatica.placements.move_here", p -> {
             if (minecraft.player != null) {
+                com.sputnikboi.slopmatica.view.UndoStack.INSTANCE.saveBuild(p);
                 SlopmaticaActions.moveOriginPointTo(p, minecraft.player.blockPosition(), this::status);
             }
         }));
-        Button rotate = row1.addChild(button("slopmatica.placements.rotate", p -> SlopmaticaActions.rotate(p, Rotation.CLOCKWISE_90, this::status)));
-        mirrorButton = row2.addChild(button("", p -> SlopmaticaActions.setMirror(p, SlopmaticaActions.nextMirror(p.transform().mirror()), this::status)));
-        Button unload = row2.addChild(button("slopmatica.placements.unload", p -> SlopmaticaActions.unload(p, this::status)));
+        Button rotate = row1.addChild(button("slopmatica.placements.rotate", p -> {
+            com.sputnikboi.slopmatica.view.UndoStack.INSTANCE.saveBuild(p);
+            SlopmaticaActions.rotate(p, Rotation.CLOCKWISE_90, this::status);
+        }));
+        mirrorButton = row2.addChild(button("", p -> {
+            com.sputnikboi.slopmatica.view.UndoStack.INSTANCE.saveBuild(p);
+            SlopmaticaActions.setMirror(p, SlopmaticaActions.nextMirror(p.transform().mirror()), this::status);
+        }));
+        Button unload = row2.addChild(Button.builder(Component.translatable("slopmatica.placements.unload"), b -> {
+            if (missing != null) {
+                PlacementStore.INSTANCE.forget(missing);
+                missing = null;
+            } else {
+                PlacementManager.INSTANCE.selected().ifPresent(p -> SlopmaticaActions.unload(p, this::status));
+            }
+            refresh();
+        }).width(buttonWidth()).build());
         Button materials = row1.addChild(button("slopmatica.placements.materials", p -> minecraft.gui.setScreen(new MaterialListScreen(this, p))));
         Button build = row2.addChild(button("slopmatica.placements.build", p -> {
             if (PlacementBuilder.INSTANCE.start(minecraft, p, this::status)) {
                 minecraft.gui.setScreen(null);
             }
         }));
-        row2.addChild(button("slopmatica.info.button", p -> minecraft.gui.setScreen(new SchematicInfoScreen(this, p.schematic().source(), p))));
-        row2.addChild(Button.builder(CommonComponents.GUI_BACK, b -> onClose()).width(BUTTON_WIDTH).build());
-        placementButtons = new Button[] {visibilityButton, moveHere, rotate, materials, mirrorButton, unload, build};
+        Button info = row2.addChild(button("slopmatica.info.button", p -> minecraft.gui.setScreen(new SchematicInfoScreen(this, p.schematic().source(), p))));
+        row2.addChild(Button.builder(CommonComponents.GUI_BACK, b -> onClose()).width(buttonWidth()).build());
+        placementButtons = new Button[] {visibilityButton, moveHere, rotate, materials, mirrorButton, build, info};
+        unloadButton = unload;
 
         addRenderableWidget(list);
         footer.visitWidgets(this::addRenderableWidget);
@@ -83,11 +103,16 @@ public class PlacementsScreen extends Screen {
         repositionElements();
     }
 
+    /** The longer row has five. */
+    private int buttonWidth() {
+        return Math.min(BUTTON_WIDTH, (width - 20 - 4 * 6) / 5);
+    }
+
     private Button button(String key, Consumer<Placement> action) {
         return Button.builder(key.isEmpty() ? Component.empty() : Component.translatable(key), b -> PlacementManager.INSTANCE.selected().ifPresent(p -> {
             action.accept(p);
             refresh();
-        })).width(BUTTON_WIDTH).build();
+        })).width(buttonWidth()).build();
     }
 
     /** Button feedback is already visible in the list, so it only goes to the action bar. */
@@ -97,15 +122,18 @@ public class PlacementsScreen extends Screen {
 
     private void refresh() {
         Placement active = PlacementManager.INSTANCE.selected().orElse(null);
-        list.replaceEntries(PlacementManager.INSTANCE.placements().stream().map(PlacementEntry::new).toList());
+        java.util.List<PlacementEntry> rows = new java.util.ArrayList<>(PlacementManager.INSTANCE.placements().stream().map(p -> new PlacementEntry(p, null)).toList());
+        PlacementStore.INSTANCE.missing().forEach(m -> rows.add(new PlacementEntry(null, m)));
+        list.replaceEntries(rows);
         for (PlacementEntry entry : list.children()) {
-            if (entry.placement == active) {
+            if (missing != null ? missing.equals(entry.gone) : active != null && entry.placement == active) {
                 list.setSelected(entry);
             }
         }
         for (Button b : placementButtons) {
-            b.active = active != null;
+            b.active = active != null && missing == null;
         }
+        unloadButton.active = active != null || missing != null;
         visibilityButton.setMessage(Component.translatable(active != null && !active.visible() ? "slopmatica.placements.show" : "slopmatica.placements.hide"));
         mirrorButton.setMessage(Component.translatable("slopmatica.placements.mirror", active == null ? "-" : SlopmaticaActions.mirrorLabel(active.transform().mirror())));
     }
@@ -135,14 +163,24 @@ public class PlacementsScreen extends Screen {
     }
 
     private class PlacementEntry extends ObjectSelectionList.Entry<PlacementEntry> {
-        final Placement placement;
+        /** One or the other: a loaded build, or one whose file is gone. */
+        final @Nullable Placement placement;
+        final PlacementStore.@Nullable Missing gone;
 
-        PlacementEntry(Placement placement) {
+        PlacementEntry(@Nullable Placement placement, PlacementStore.@Nullable Missing gone) {
             this.placement = placement;
+            this.gone = gone;
         }
 
         @Override
         public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float a) {
+            if (placement == null) {
+                int gx = getContentX() + ICON + 6, gw = getContentWidth() - ICON - 8, gy = getContentYMiddle() - 10;
+                graphics.fill(getContentX() + 1, getContentYMiddle() - ICON / 2, getContentX() + 1 + ICON, getContentYMiddle() + ICON / 2, 0x40000000);
+                graphics.text(font, font.plainSubstrByWidth(gone.name(), gw), gx, gy, 0xFF808080);
+                graphics.text(font, font.plainSubstrByWidth(Component.translatable("slopmatica.placements.file_missing", gone.file()).getString(), gw), gx, gy + 11, 0xFFC06060);
+                return;
+            }
             boolean active = PlacementManager.INSTANCE.selected().orElse(null) == placement;
             BlockPos o = placement.transform().origin();
             var size = placement.schematic().bounds();
@@ -168,14 +206,17 @@ public class PlacementsScreen extends Screen {
 
         @Override
         public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-            PlacementManager.INSTANCE.select(placement);
+            missing = gone;
+            if (placement != null) {
+                PlacementManager.INSTANCE.select(placement);
+            }
             refresh();
             return true;
         }
 
         @Override
         public Component getNarration() {
-            return Component.literal(placement.name());
+            return Component.literal(placement != null ? placement.name() : gone.name());
         }
     }
 }

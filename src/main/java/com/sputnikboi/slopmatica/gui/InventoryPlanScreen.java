@@ -38,6 +38,12 @@ public class InventoryPlanScreen extends Screen {
     private static final int ROW = 18;
 
     private final @Nullable Screen parent;
+    private static final int SETTINGS_TOP = 28;
+    private static final int STEP = 22;
+
+    /** The settings on the left, top to bottom, in rows (two sliders can share one). */
+    private final List<net.minecraft.client.gui.components.AbstractWidget> settings = new ArrayList<>();
+    private int settingsScroll;
     private int scroll;
 
     private record Row(Item item, long count, int stacks, Set<InventoryPlan.Where> where, boolean overflow) {
@@ -53,72 +59,75 @@ public class InventoryPlanScreen extends Screen {
     @Override
     protected void init() {
         SlopmaticaConfig c = SlopmaticaConfig.get();
-        int x = 10, y = 28, step = 22;
-        addRenderableWidget(CycleButton.<InventoryPlanner.Scope>builder(v -> Component.translatable("slopmatica.plan.scope." + v.name().toLowerCase(Locale.ROOT)), c.planScope)
+        int x = 10, y = SETTINGS_TOP, step = STEP;
+        settings.clear();
+        setting(CycleButton.<InventoryPlanner.Scope>builder(v -> Component.translatable("slopmatica.plan.scope." + v.name().toLowerCase(Locale.ROOT)), c.planScope)
             .withValues(InventoryPlanner.Scope.values())
             .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.plan.scope." + v.name().toLowerCase(Locale.ROOT) + ".tooltip")))
             .create(x, y, LEFT_W, 20, Component.translatable("slopmatica.plan.scope"), (b, v) -> changed(() -> c.planScope = v)));
         y += step;
-        addRenderableWidget(CycleButton.onOffBuilder(c.planAutoSlots)
+        setting(CycleButton.onOffBuilder(c.planAutoSlots)
             .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.plan.auto_slots.tooltip")))
             .create(x, y, LEFT_W, 20, Component.translatable("slopmatica.plan.auto_slots"), (b, v) -> changed(() -> c.planAutoSlots = v, true)));
         y += step;
-        IntSlider slots = addRenderableWidget(new IntSlider(x, y, LEFT_W, "slopmatica.plan.slots", 1, 36, c.planSlots, v -> c.planSlots = v));
+        IntSlider slots = setting(new IntSlider(x, y, LEFT_W, "slopmatica.plan.slots", 1, 36, c.planSlots, v -> c.planSlots = v));
         slots.active = !c.planAutoSlots; // Greyed out while every free slot is used.
         y += step;
         int maxShulkers = c.planUnlimitedShulkers ? 200 : 53;
-        addRenderableWidget(new IntSlider(x, y, LEFT_W, "slopmatica.plan.shulkers", 0, maxShulkers, Math.min(c.planShulkers, maxShulkers), v -> c.planShulkers = v))
+        setting(new IntSlider(x, y, LEFT_W, "slopmatica.plan.shulkers", 0, maxShulkers, Math.min(c.planShulkers, maxShulkers), v -> c.planShulkers = v))
             .setTooltip(Tooltip.create(Component.translatable("slopmatica.plan.shulkers.tooltip")));
         y += step;
         if (c.showAdvanced) {
-            addRenderableWidget(CycleButton.onOffBuilder(c.planUnlimitedShulkers)
+            setting(CycleButton.onOffBuilder(c.planUnlimitedShulkers)
                 .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.plan.unlimited.tooltip")))
                 .create(x, y, LEFT_W, 20, Component.translatable("slopmatica.plan.unlimited"), (b, v) -> changed(() -> c.planUnlimitedShulkers = v, true)));
             y += step;
         }
-        addRenderableWidget(CycleButton.onOffBuilder(c.planUseCarriedShulkers)
+        setting(CycleButton.onOffBuilder(c.planUseCarriedShulkers)
             .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.plan.carried.tooltip")))
             .create(x, y, LEFT_W, 20, Component.translatable("slopmatica.plan.carried"), (b, v) -> changed(() -> c.planUseCarriedShulkers = v)));
         y += step;
-        addRenderableWidget(CycleButton.onOffBuilder(c.planIgnoreNbt)
+        setting(CycleButton.onOffBuilder(c.planIgnoreNbt)
             .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.plan.ignore_nbt.tooltip")))
             .create(x, y, LEFT_W, 20, Component.translatable("slopmatica.plan.ignore_nbt"), (b, v) -> changed(() -> c.planIgnoreNbt = v)));
         y += step;
-        addRenderableWidget(CycleButton.onOffBuilder(c.planVariants)
+        setting(CycleButton.onOffBuilder(c.planVariants)
             .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.plan.variants.tooltip")))
             .create(x, y, LEFT_W, 20, Component.translatable("slopmatica.plan.variants"), (b, v) -> changed(() -> c.planVariants = v)));
         y += step;
-        addRenderableWidget(CycleButton.<InventoryPlanner.Sort>builder(v -> Component.translatable("slopmatica.plan.sort." + v.name().toLowerCase(Locale.ROOT)), c.planSort)
+        setting(CycleButton.<InventoryPlanner.Sort>builder(v -> Component.translatable("slopmatica.plan.sort." + v.name().toLowerCase(Locale.ROOT)), c.planSort)
             .withValues(InventoryPlanner.Sort.values())
             .create(x, y, LEFT_W, 20, Component.translatable("slopmatica.plan.sort"), (b, v) -> changed(() -> c.planSort = v)));
         y += step;
         if (c.showAdvanced) {
             int half = (LEFT_W - 2) / 2;
-            addRenderableWidget(new IntSlider(x, y, half, "slopmatica.plan.extra_percent", 0, 100, 5, c.planExtraPercent, v -> c.planExtraPercent = v))
+            setting(new IntSlider(x, y, half, "slopmatica.plan.extra_percent", 0, 100, 5, c.planExtraPercent, v -> c.planExtraPercent = v))
                 .setTooltip(Tooltip.create(Component.translatable("slopmatica.plan.extra.tooltip")));
-            addRenderableWidget(new IntSlider(x + LEFT_W - half, y, half, "slopmatica.plan.extra_flat", 0, 64, 1, c.planExtraFlat, v -> c.planExtraFlat = v))
+            setting(new IntSlider(x + LEFT_W - half, y, half, "slopmatica.plan.extra_flat", 0, 64, 1, c.planExtraFlat, v -> c.planExtraFlat = v))
                 .setTooltip(Tooltip.create(Component.translatable("slopmatica.plan.extra.tooltip")));
             y += step;
-            addRenderableWidget(new IntSlider(x, y, LEFT_W, "slopmatica.plan.extra_over", 0, 1728, 16, c.planExtraOver, v -> c.planExtraOver = v))
+            setting(new IntSlider(x, y, LEFT_W, "slopmatica.plan.extra_over", 0, 1728, 16, c.planExtraOver, v -> c.planExtraOver = v))
                 .setTooltip(Tooltip.create(Component.translatable("slopmatica.plan.extra_over.tooltip")));
             y += step;
-            addRenderableWidget(CycleButton.onOffBuilder(c.planForgetOnLeave)
+            setting(CycleButton.onOffBuilder(c.planForgetOnLeave)
                 .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.plan.forget.tooltip")))
                 .create(x, y, LEFT_W, 20, Component.translatable("slopmatica.plan.forget"), (b, v) -> changed(() -> c.planForgetOnLeave = v)));
             y += step;
         }
-        addRenderableWidget(CycleButton.onOffBuilder(c.planSideList)
+        setting(CycleButton.onOffBuilder(c.planSideList)
             .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.plan.side.tooltip")))
             .create(x, y, LEFT_W, 20, Component.translatable("slopmatica.plan.side"), (b, v) -> changed(() -> c.planSideList = v)));
         y += step;
-        addRenderableWidget(CycleButton.onOffBuilder(c.planShowInInventory)
+        setting(CycleButton.onOffBuilder(c.planShowInInventory)
             .withTooltip(v -> Tooltip.create(Component.translatable("slopmatica.plan.show.tooltip")))
             .create(x, y, LEFT_W, 20, Component.translatable("slopmatica.plan.show"), (b, v) -> changed(() -> c.planShowInInventory = v)));
         y += step;
-        Button reset = addRenderableWidget(Button.builder(Component.translatable("slopmatica.plan.ignored", c.planIgnored.size()), b -> changed(() -> c.planIgnored.clear(), true))
+        Button reset = setting(Button.builder(Component.translatable("slopmatica.plan.ignored", c.planIgnored.size()), b -> changed(() -> c.planIgnored.clear(), true))
             .bounds(x, y, LEFT_W, 20).tooltip(Tooltip.create(Component.translatable("slopmatica.plan.ignored.tooltip"))).build());
         reset.active = !c.planIgnored.isEmpty();
-        y += step + 4;
+        placeSettings();
+        // The settings scroll; what acts on them stays put below.
+        y = height - 26;
         int half = (LEFT_W - 4) / 2;
         addRenderableWidget(Button.builder(Component.translatable("slopmatica.plan.calculate").withStyle(ChatFormatting.BOLD), b -> recalculate())
             .bounds(x, y, LEFT_W - half - 4, 20).build());
@@ -129,18 +138,48 @@ public class InventoryPlanScreen extends Screen {
             .active = InventoryPlanner.INSTANCE.plan() != null || !InventoryPlanner.INSTANCE.off();
         if (com.sputnikboi.slopmatica.plan.SupplyChests.allowed(minecraft)) {
             // Creative with cheats: skip the gathering, get it all in chests at your feet.
-            y += step;
+            y -= step;
             addRenderableWidget(Button.builder(Component.translatable("slopmatica.supply.button"), b -> {
                 onClose();
                 com.sputnikboi.slopmatica.plan.SupplyChests.place(minecraft);
             }).bounds(x, y, LEFT_W, 20).tooltip(Tooltip.create(Component.translatable("slopmatica.supply.tooltip"))).build());
         }
 
-        addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose()).bounds(width / 2 - 75, height - 26, 150, 20).build());
+        addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose()).bounds(Math.max(LEFT_W + 24, width / 2 - 75), height - 26, 150, 20).build());
         if (InventoryPlanner.INSTANCE.plan() == null && !InventoryPlanner.INSTANCE.off()) {
             InventoryPlanner.INSTANCE.calculate(minecraft);
         }
         buildRows();
+    }
+
+    private <W extends net.minecraft.client.gui.components.AbstractWidget> W setting(W widget) {
+        settings.add(widget);
+        return addRenderableWidget(widget);
+    }
+
+    /** How many rows of settings fit above the buttons at the bottom. */
+    private int settingRows() {
+        int bottom = height - 30 - (com.sputnikboi.slopmatica.plan.SupplyChests.allowed(minecraft) ? STEP : 0);
+        return Math.max(1, (bottom - SETTINGS_TOP) / STEP);
+    }
+
+    private int allSettingRows() {
+        return SlopmaticaConfig.get().showAdvanced ? 15 : 11;
+    }
+
+    /** Puts the settings where they are scrolled to; whole rows, so none sticks out. */
+    private void placeSettings() {
+        settingsScroll = Math.clamp(settingsScroll, 0, Math.max(0, allSettingRows() - settingRows()));
+        int row = 0, lastY = Integer.MIN_VALUE;
+        for (var widget : settings) {
+            int original = widget.getY();
+            if (original != lastY && lastY != Integer.MIN_VALUE) {
+                row++;
+            }
+            lastY = original;
+            widget.setY(SETTINGS_TOP + (row - settingsScroll) * STEP);
+            com.sputnikboi.slopmatica.mc.Mc.setVisible(widget, row >= settingsScroll && row < settingsScroll + settingRows());
+        }
     }
 
     private void changed(Runnable apply) {
@@ -194,6 +233,13 @@ public class InventoryPlanScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float a) {
         super.extractRenderState(g, mouseX, mouseY, a);
         g.centeredText(font, title, width / 2, 10, -1);
+        int allRows = allSettingRows(), shownRows = settingRows();
+        if (allRows > shownRows) {
+            int track = shownRows * STEP - 2, thumb = track * shownRows / allRows;
+            int thumbY = SETTINGS_TOP + (track - thumb) * settingsScroll / (allRows - shownRows);
+            g.fill(LEFT_W + 13, SETTINGS_TOP, LEFT_W + 16, SETTINGS_TOP + track, 0x40FFFFFF);
+            g.fill(LEFT_W + 13, thumbY, LEFT_W + 16, thumbY + thumb, 0xFFA0A0A0);
+        }
         InventoryPlanner.Plan plan = InventoryPlanner.INSTANCE.plan();
         int x = LEFT_W + 24, y = 28, w = width - x - 10;
         if (plan == null) {
@@ -279,6 +325,11 @@ public class InventoryPlanScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
+        if (x < LEFT_W + 20) {
+            settingsScroll += scrollY > 0 ? -1 : 1;
+            placeSettings();
+            return true;
+        }
         scroll = Math.clamp(scroll + (scrollY > 0 ? -1 : 1), 0, Math.max(0, rows.size() - 1));
         return true;
     }

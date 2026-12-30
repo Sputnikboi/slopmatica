@@ -226,4 +226,17 @@ class SplitAnalysisTest {
         BitSet pattern = r.mask(groups, kinds);
         assertEquals(24 * 3, pattern.cardinality(), "the whole wall");
     }
+
+    /** No grass, stone or dirt anywhere, as in a build copied without its ground. */
+    @Test
+    void worksWithoutAnyTerrain() {
+        Scene scene = new Scene();
+        for (int i = 0; i < scene.cls.length; i++) {
+            if (scene.cls[i] == SplitAnalysis.NATURAL) {
+                scene.cls[i] = SplitAnalysis.AIR;
+                scene.state[i] = 0;
+            }
+        }
+        assertEquals(3, of(analyse(scene), Type.STRUCTURE).size(), "two houses and the wall");
+    }
 }

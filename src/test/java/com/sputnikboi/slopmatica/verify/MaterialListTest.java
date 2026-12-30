@@ -56,4 +56,36 @@ class MaterialListTest {
         assertTrue(MaterialList.fluidMissing(water, water.setValue(LiquidBlock.LEVEL, 2)));
         assertTrue(MaterialList.fluidMissing(water, Blocks.LAVA.defaultBlockState()));
     }
+
+    @Test
+    void countsWhatIsLeftToAdd() {
+        var one = Blocks.OAK_SLAB.defaultBlockState();
+        var both = one.setValue(SlabBlock.TYPE, SlabType.DOUBLE);
+        assertEquals(1, MaterialList.shortfall(both, one), "half of a double slab is there");
+        assertEquals(0, MaterialList.shortfall(one, both));
+        assertEquals(2, MaterialList.shortfall(both, Blocks.AIR.defaultBlockState()));
+        assertEquals(2, MaterialList.shortfall(both, null), "not loaded");
+        assertEquals(2, MaterialList.shortfall(both, Blocks.STONE.defaultBlockState()));
+        var candles = Blocks.CANDLE.defaultBlockState();
+        assertEquals(3, MaterialList.shortfall(candles.setValue(CandleBlock.CANDLES, 4), candles));
+        var top = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER);
+        assertEquals(0, MaterialList.shortfall(top, Blocks.AIR.defaultBlockState()));
+    }
+
+    @Test
+    void pottedPlantsAndVines() {
+        var poppy = Blocks.POTTED_POPPY.defaultBlockState();
+        var pot = Blocks.FLOWER_POT.defaultBlockState();
+        assertEquals(Items.FLOWER_POT, MaterialList.itemFor(poppy));
+        assertEquals(Items.POPPY, MaterialList.pottedFor(poppy));
+        assertNull(MaterialList.pottedFor(pot));
+        assertEquals(0, MaterialList.shortfall(poppy, pot), "the pot is there already");
+        assertTrue(MaterialList.pottedMissing(poppy, pot));
+        assertEquals(1, MaterialList.shortfall(poppy, Blocks.AIR.defaultBlockState()));
+        assertEquals(Items.KELP, MaterialList.itemFor(Blocks.KELP_PLANT.defaultBlockState()));
+        assertEquals(Items.GLOW_BERRIES, MaterialList.itemFor(Blocks.CAVE_VINES.defaultBlockState()));
+        assertEquals("70 (4×16 + 6)", MaterialList.amount(16, 70));
+        assertEquals("70 (1×64 + 6)", MaterialList.amount(64, 70));
+        assertEquals("3", MaterialList.amount(1, 3));
+    }
 }

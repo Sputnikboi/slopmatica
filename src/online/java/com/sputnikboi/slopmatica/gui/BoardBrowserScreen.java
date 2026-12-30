@@ -52,6 +52,10 @@ public class BoardBrowserScreen extends Screen {
     private List<BoardClient.Post> posts = List.of();
     private BoardClient.@Nullable Post selected;
     private String status = "";
+    /** Asked for at least once: an empty list is an answer too. */
+    private boolean loaded;
+    /** Something arrived while another screen was in front. */
+    private boolean stale;
     private final Map<String, Identifier> icons = new HashMap<>();
     private int listTop, listBottom, left, right;
 
@@ -97,7 +101,7 @@ public class BoardBrowserScreen extends Screen {
                 }
             }, Util.ioPool()).thenAcceptAsync(found -> {
                 groups = found;
-                rebuildWidgets();
+                show();
             }, minecraft);
         }
         addRenderableWidget(Button.builder(Component.translatable("slopmatica.board.go"), b -> {
@@ -127,7 +131,8 @@ public class BoardBrowserScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("◀"), b -> turn(-1)).bounds(left + 4 * (bw + 4), by, (bw - 4) / 2, 20).build()).active = page > 1;
         addRenderableWidget(Button.builder(Component.literal("▶"), b -> turn(1)).bounds(left + 4 * (bw + 4) + (bw + 4) / 2, by, (bw - 4) / 2, 20).build()).active = page < pages;
         addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose()).bounds(width / 2 - 75, height - 26, 150, 20).build());
-        if (posts.isEmpty() && status.isEmpty()) {
+        if (!loaded) {
+            loaded = true;
             load();
         } else {
             posts.forEach(this::loadIcon);
@@ -180,8 +185,26 @@ public class BoardBrowserScreen extends Screen {
             status = posts.isEmpty() && folders.isEmpty() && folder.isEmpty() ? Component.translatable("slopmatica.board.nothing").getString() : "";
             posts.forEach(this::loadIcon);
             folders.forEach(f -> loadIcon(f.cover()));
-            rebuildWidgets();
+            show();
         }, minecraft);
+    }
+
+    /** Rebuilds the widgets, now or when this screen is in front again. */
+    private void show() {
+        if (minecraft.gui.screen() == this) {
+            rebuildWidgets();
+        } else {
+            stale = true;
+        }
+    }
+
+    @Override
+    public void added() {
+        super.added();
+        if (stale) {
+            stale = false;
+            rebuildWidgets();
+        }
     }
 
     private void loadIcon(BoardClient.Post post) {

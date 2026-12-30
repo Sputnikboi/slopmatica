@@ -36,7 +36,9 @@ public final class StructureNbtFormat {
 
     public static RawSchematic read(Path path) throws IOException {
         CompoundTag root = NbtIo.readCompressed(path, NbtAccounter.unlimitedHeap());
-        resolveMarkers(root, path.toString().replace('\\', '/'));
+        if (VanillaStructures.contains(path)) { // In your own structure files, jigsaws and structure blocks are part of the build.
+            resolveMarkers(root, path.toString().replace('\\', '/'));
+        }
         return parse(root, RawSchematic.stripExtension(path.getFileName().toString()));
     }
 

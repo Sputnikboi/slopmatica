@@ -99,6 +99,17 @@ public final class ReplaceBlock {
     private ReplaceBlock() {
     }
 
+    /** Joined a world: what was being placed or mined in the last one is over. */
+    public void onJoin() {
+        pending.clear();
+        placed.clear();
+        mining.clear();
+        breaking = null;
+        item = null;
+        ranOut = false;
+        outAt = -1;
+    }
+
     public boolean enabled() {
         return SlopmaticaConfig.get().replaceBlock;
     }

@@ -93,6 +93,7 @@ public class SelectionToolsScreen extends OptionsSubScreen {
             onClose();
         });
         Button clear = button("slopmatica.tool.selection.clear", b -> {
+            com.sputnikboi.slopmatica.view.UndoStack.INSTANCE.saveSelection();
             Selection.INSTANCE.clear();
             rebuildWidgets();
         });

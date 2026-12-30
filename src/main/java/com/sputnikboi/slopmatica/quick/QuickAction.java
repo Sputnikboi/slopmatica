@@ -90,7 +90,10 @@ public record QuickAction(String id, Supplier<Component> label, Supplier<ItemSta
             SlopmaticaActions.actionBar(com.sputnikboi.slopmatica.SlopmaticaKeys.layersMessage());
         }, false, null, null);
         add("corner", Items.STONE_BUTTON, Selection.INSTANCE::setCorner, false, null, null);
-        add("clear_selection", Items.BARRIER, mc -> Selection.INSTANCE.clear(), false, mc -> Selection.INSTANCE.box() != null, null);
+        add("clear_selection", Items.BARRIER, mc -> {
+            com.sputnikboi.slopmatica.view.UndoStack.INSTANCE.saveSelection();
+            Selection.INSTANCE.clear();
+        }, false, mc -> Selection.INSTANCE.box() != null, null);
         add("fit_selection", Items.SHEARS, mc -> PlacementView.INSTANCE.fitSelection(mc), false, mc -> Selection.INSTANCE.box() != null, null);
         add("copy", Items.WRITABLE_BOOK, mc -> Clipboard.INSTANCE.copy(mc), false, mc -> Selection.INSTANCE.box() != null, null);
         add("save_selection", Items.WRITTEN_BOOK, mc -> mc.gui.setScreen(new SaveSelectionScreen(null)), false, mc -> Selection.INSTANCE.box() != null, null);

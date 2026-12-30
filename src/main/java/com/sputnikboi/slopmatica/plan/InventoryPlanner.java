@@ -133,9 +133,12 @@ public final class InventoryPlanner {
     private static int inventorySignature(Minecraft mc) {
         int h = 1;
         Inventory inventory = mc.player.getInventory();
-        for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
-            ItemStack stack = inventory.getItem(i);
+        for (int i = 0; i <= Inventory.INVENTORY_SIZE; i++) {
+            ItemStack stack = inventory.getItem(i == Inventory.INVENTORY_SIZE ? Inventory.SLOT_OFFHAND : i);
             h = 31 * h + (stack.isEmpty() ? 0 : BuiltInRegistries.ITEM.getId(stack.getItem()) * 97 + stack.getCount());
+            if (stack.is(ItemTags.SHULKER_BOXES)) {
+                h = 31 * h + stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).hashCode();
+            }
         }
         ItemStack cursor = mc.player.containerMenu.getCarried();
         return 31 * h + (cursor.isEmpty() ? 0 : BuiltInRegistries.ITEM.getId(cursor.getItem()) * 97 + cursor.getCount());
@@ -269,11 +272,18 @@ public final class InventoryPlanner {
         Map<Item, Long> carried = new HashMap<>();
         Map<Item, Integer> room = new HashMap<>();
         int free = 0, carriedShulkerRoom = 0;
-        for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
-            ItemStack stack = inventory.getItem(i);
+        for (int i = 0; i <= Inventory.INVENTORY_SIZE; i++) {
+            boolean offhand = i == Inventory.INVENTORY_SIZE;
+            ItemStack stack = inventory.getItem(offhand ? Inventory.SLOT_OFFHAND : i);
             if (stack.isEmpty()) {
-                free++;
+                free += offhand ? 0 : 1;
                 continue;
+            }
+            if (stack.is(ItemTags.SHULKER_BOXES)) {
+                // What is packed in a box you carry is brought already.
+                stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyItemCopyStream()
+                    .filter(s -> config.planIgnoreNbt || s.getComponentsPatch().isEmpty())
+                    .forEach(s -> carried.merge(s.getItem(), (long) s.getCount(), Long::sum));
             }
             if (config.planUseCarriedShulkers && stack.is(ItemTags.SHULKER_BOXES)) {
                 ItemContainerContents contents = stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY);
@@ -375,6 +385,8 @@ public final class InventoryPlanner {
         final Map<Item, Long> missing = new LinkedHashMap<>();
         final Map<String, Integer> toBreak = new LinkedHashMap<>();
         boolean truncated;
+        /** The layers counted; all of them unless {@link #truncated}. */
+        int countedMin = Integer.MAX_VALUE, countedMax = Integer.MIN_VALUE;
 
         Scan(List<Placement> placements, @Nullable BoundingBox all, int minY, int maxY, boolean topDown, Set<Item> ignored) {
             this.placements = placements;
@@ -389,7 +401,7 @@ public final class InventoryPlanner {
 
         /** Counted over the same builds (unmoved), area, heights and left-out materials. */
         boolean sameAs(Scan o) {
-            if (truncated || placements.size() != o.placements.size() || minY != o.minY || maxY != o.maxY || topDown != o.topDown
+            if (placements.size() != o.placements.size() || minY != o.minY || maxY != o.maxY || topDown != o.topDown
                 || !java.util.Objects.equals(all, o.all) || !ignored.equals(o.ignored) || !placementIgnored.equals(o.placementIgnored)) {
                 return false;
             }
@@ -413,8 +425,14 @@ public final class InventoryPlanner {
             int y0 = Math.max(all.minY(), minY), y1 = Math.min(all.maxY(), maxY);
             long looked = 0;
             BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-            for (int i = 0; i <= y1 - y0 && !truncated; i++) {
+            for (int i = 0; i <= y1 - y0; i++) {
                 int y = topDown ? y1 - i : y0 + i;
+                if (looked > MAX_POSITIONS) {
+                    truncated = true; // Whole layers only, so changes in the counted ones can still be followed.
+                    break;
+                }
+                countedMin = Math.min(countedMin, y);
+                countedMax = Math.max(countedMax, y);
                 for (int pi = 0; pi < placements.size(); pi++) {
                     BoundingBox b = intersect(transforms.get(pi).worldBounds(), all);
                     if (b == null || y < b.minY() || y > b.maxY()) {
@@ -422,11 +440,8 @@ public final class InventoryPlanner {
                     }
                     for (int x = b.minX(); x <= b.maxX(); x++) {
                         for (int z = b.minZ(); z <= b.maxZ(); z++) {
-                            if (++looked > MAX_POSITIONS) {
-                                truncated = true;
-                                break;
-                            }
-                            boolean loaded = level.hasChunk(SectionPos.blockToSectionCoord(x), SectionPos.blockToSectionCoord(z));
+                            looked++;
+                            boolean loaded = com.sputnikboi.slopmatica.verify.Chunks.loaded(level, SectionPos.blockToSectionCoord(x), SectionPos.blockToSectionCoord(z));
                             add(pi, x, y, z, loaded ? level.getBlockState(pos.set(x, y, z)) : null, 1);
                         }
                     }
@@ -445,16 +460,19 @@ public final class InventoryPlanner {
             if (bucket != null && !ignored.contains(bucket) && !leftOut.contains(bucket) && (have == null || MaterialList.fluidMissing(want, have))) {
                 bump(missing, bucket, sign);
             }
-            Item item = want.getBlock().asItem();
-            int n = MaterialList.itemCount(want);
-            if (item == Items.AIR || n == 0 || ignored.contains(item) || leftOut.contains(item)) {
+            Item plant = MaterialList.pottedFor(want);
+            if (plant != null && !ignored.contains(plant) && !leftOut.contains(plant) && MaterialList.pottedMissing(want, have)) {
+                bump(missing, plant, sign);
+            }
+            Item item = MaterialList.itemFor(want);
+            if (item == Items.AIR || MaterialList.itemCount(want) == 0 || ignored.contains(item) || leftOut.contains(item)) {
                 return;
             }
-            BlockStatus status = have != null ? BlockMatcher.compare(want, have) : BlockStatus.MISSING;
-            if (status == BlockStatus.MISSING || status == BlockStatus.WRONG) {
+            int n = MaterialList.shortfall(want, have);
+            if (n > 0) {
                 bump(missing, item, (long) n * sign);
             }
-            if (status == BlockStatus.WRONG) {
+            if (have != null && BlockMatcher.compare(want, have) == BlockStatus.WRONG) {
                 String tool = toolFor(have);
                 if (tool != null) {
                     toBreak.merge(tool, sign, Integer::sum);
@@ -473,7 +491,7 @@ public final class InventoryPlanner {
         }
 
         void blockChanged(@Nullable ClientLevel level, BlockPos pos, BlockState old, BlockState now) {
-            if (all == null || truncated || !all.isInside(pos) || pos.getY() < minY || pos.getY() > maxY) {
+            if (all == null || !all.isInside(pos) || pos.getY() < countedMin || pos.getY() > countedMax) {
                 return;
             }
             for (int pi = 0; pi < placements.size(); pi++) {

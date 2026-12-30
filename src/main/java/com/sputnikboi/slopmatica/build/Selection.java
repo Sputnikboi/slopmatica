@@ -86,6 +86,7 @@ public final class Selection {
         }
         BlockPos pos = keyTarget(mc);
         if (pos != null) {
+            UndoStack.INSTANCE.saveSelection();
             use(pos, mc.level.dimension().identifier().toString(), mc.player.isShiftKeyDown());
         }
     }
@@ -381,7 +382,7 @@ public final class Selection {
                 int nx = x + d.getStepX(), ny = y + d.getStepY(), nz = z + d.getStepZ();
                 long n = BlockPos.asLong(nx, ny, nz);
                 if (seen.contains(n) || level.isOutsideBuildHeight(ny)
-                    || !level.hasChunk(SectionPos.blockToSectionCoord(nx), SectionPos.blockToSectionCoord(nz))) {
+                    || !com.sputnikboi.slopmatica.verify.Chunks.loaded(level, SectionPos.blockToSectionCoord(nx), SectionPos.blockToSectionCoord(nz))) {
                     continue;
                 }
                 seen.add(n);

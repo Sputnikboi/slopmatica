@@ -107,7 +107,21 @@ public final class SpongeFormat {
             nbt.putString("id", e.getStringOr("Id", nbt.getStringOr("id", "")));
             // Hanging entities (frames, paintings) name their block; the rest stand in theirs.
             int[] hang = nbt.getIntArray(EntityData.BLOCK_POS).orElse(new int[0]);
-            entities.add(new EntityData(p, hang.length == 3 ? new BlockPos(hang[0], hang[1], hang[2]) : BlockPos.containing(p), nbt));
+            BlockPos block = hang.length == 3 ? new BlockPos(hang[0], hang[1], hang[2]) : null;
+            if (version < 3) {
+                // WorldEdit wrote positions in the world it copied from, and the corner it copied as Offset. Others wrote
+                // them from the corner: keep those that only fit as such.
+                int[] o = root.getIntArray("Offset").filter(a -> a.length == 3).orElse(new int[3]);
+                Vec3 fromCorner = p.subtract(o[0], o[1], o[2]);
+                if (near(fromCorner, sx, sy, sz) || !near(p, sx, sy, sz)) {
+                    p = fromCorner;
+                    block = block == null ? null : block.offset(-o[0], -o[1], -o[2]);
+                }
+            }
+            if (block == null || block.distToCenterSqr(p) > 16) {
+                block = BlockPos.containing(p); // Not one of its own blocks: left from where it was copied.
+            }
+            entities.add(new EntityData(p, block, nbt));
         }
 
         CompoundTag meta = root.getCompoundOrEmpty("Metadata");
@@ -115,6 +129,11 @@ public final class SpongeFormat {
         RawSchematic.Region region = new RawSchematic.Region(title, 0, 0, 0, sx, sy, sz, palette, blocks, tileEntities, entities);
         // Version 1 has no data version; WorldEdit wrote those around 1.13 (1631).
         return new RawSchematic(title, meta.getStringOr("Author", ""), root.getIntOr("DataVersion", version == 1 ? 1631 : 0), List.of(region));
+    }
+
+    /** Whether an entity is in the box or right next to it. */
+    private static boolean near(Vec3 p, int sx, int sy, int sz) {
+        return p.x >= -1 && p.y >= -1 && p.z >= -1 && p.x <= sx + 1 && p.y <= sy + 1 && p.z <= sz + 1;
     }
 
     /**

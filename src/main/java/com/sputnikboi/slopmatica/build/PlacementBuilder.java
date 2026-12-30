@@ -11,6 +11,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -116,11 +117,21 @@ public final class PlacementBuilder {
             job = null;
             return;
         }
+        if (j.server == null && !mc.level.dimension().identifier().toString().equals(j.dimension)) {
+            // Commands run where you are: carrying on would build it in this dimension.
+            if (mc.level.getGameTime() % 40 == 0) {
+                SlopmaticaActions.actionBar(Component.translatable("slopmatica.build.paused_dimension", j.name).withColor(SlopmaticaActions.ERROR));
+            }
+            return;
+        }
         boolean done = j.server != null ? j.tickIntegrated() : j.tickCommands(mc);
         if (done) {
             job = null;
             String entities = j.entities.isEmpty() ? "" : String.format(Locale.ROOT, ", %d of %d entities", j.placedEntities.get(), j.entities.size());
             SlopmaticaActions.chat(SlopmaticaActions.prefix().append(String.format(Locale.ROOT, "Pasted %s: %,d blocks set%s", j.name, j.placed.get(), entities)));
+            if (j.skipped.get() > 0) {
+                SlopmaticaActions.chat(Component.translatable("slopmatica.build.skipped", String.format(Locale.ROOT, "%,d", j.skipped.get())).withColor(SlopmaticaActions.ERROR));
+            }
         } else if (mc.level.getGameTime() % 10 == 0) {
             SlopmaticaActions.actionBar(Component.literal(String.format(Locale.ROOT, "Pasting %s: %d%%", j.name, j.done * 100 / Math.max(1, j.total))).withColor(SlopmaticaActions.ACCENT));
         }
@@ -152,6 +163,8 @@ public final class PlacementBuilder {
         /** Positions handed out so far, in x-fastest order over the box. */
         long done;
         final AtomicLong placed = new AtomicLong();
+        /** Blocks not placed: their chunk wasn't loaded, or their data is too long for a command. */
+        final AtomicLong skipped = new AtomicLong();
         final AtomicBoolean serverBusy = new AtomicBoolean();
 
         Job(String name, Placement.Transform t, String dimension, Replace replace, boolean nbt, @Nullable IntegratedServer server) {
@@ -173,6 +186,14 @@ public final class PlacementBuilder {
             int z = (int) (rest % sz);
             int y = (int) (rest / sz);
             return new BlockPos(box.minX() + x, box.minY() + y, box.minZ() + z);
+        }
+
+        /** A position in a chunk that isn't loaded: counted if something was meant to go there. */
+        void skip(BlockPos pos) {
+            BlockState want = t.stateAt(pos.getX(), pos.getY(), pos.getZ());
+            if (want != null && !want.isAir()) {
+                skipped.incrementAndGet();
+            }
         }
 
         /** What to place at a position, or null to leave it alone. */
@@ -233,6 +254,7 @@ public final class PlacementBuilder {
             for (long i = from; i < to; i++) {
                 BlockPos pos = at(i);
                 if (!level.isLoaded(pos)) {
+                    skip(pos);
                     continue;
                 }
                 BlockState want = wanted(pos, level.getBlockState(pos));
@@ -301,6 +323,7 @@ public final class PlacementBuilder {
             while (sent < COMMANDS_PER_TICK && done < total) {
                 BlockPos pos = at(done);
                 if (!level.isLoaded(pos)) {
+                    skip(pos);
                     done++;
                     continue;
                 }
@@ -313,12 +336,14 @@ public final class PlacementBuilder {
                 int run = 1;
                 while (done + run < total && pos.getX() + run <= box.maxX() && run < 256) {
                     BlockPos next = pos.offset(run, 0, 0);
-                    if (wanted(next, level.getBlockState(next)) != want || t.tileEntityAt(next.getX(), next.getY(), next.getZ()) != null) {
+                    if (!level.isLoaded(next) || wanted(next, level.getBlockState(next)) != want || t.tileEntityAt(next.getX(), next.getY(), next.getZ()) != null) {
                         break;
                     }
                     run++;
                 }
-                String mode = replace == Replace.NONE ? "keep" : "replace";
+                // Strict: no block updates, so sand stays up, water stays put and torches wait for their wall. What may be
+                // replaced was decided above ({@link #wanted}).
+                String mode = "strict";
                 String state = BlockStateParser.serialize(want);
                 CompoundTag data = nbt ? t.tileEntityAt(pos.getX(), pos.getY(), pos.getZ()) : null;
                 String command;
@@ -334,6 +359,8 @@ public final class PlacementBuilder {
                     mc.player.connection.sendCommand(command);
                     placed.addAndGet(run);
                     sent++;
+                } else {
+                    skipped.addAndGet(run);
                 }
                 done += run;
             }
@@ -353,6 +380,9 @@ public final class PlacementBuilder {
             if (tag.contains(EntityData.BLOCK_POS)) {
                 tag.putIntArray(EntityData.BLOCK_POS, new int[] {e.blockPos().getX(), e.blockPos().getY(), e.blockPos().getZ()});
             }
+            // Item frames and paintings keep the way they face apart from their rotation, under these old numbers.
+            tag.getByte("Facing").ifPresent(b -> tag.putByte("Facing", (byte) turn(Direction.from3DDataValue(b)).get3DDataValue()));
+            tag.getByte("facing").ifPresent(b -> tag.putByte("facing", (byte) turn(Direction.from2DDataValue(b)).get2DDataValue()));
             ListTag rotation = tag.getListOrEmpty("Rotation");
             if (rotation.size() == 2) {
                 // Entity.rotate and Entity.mirror, done on the stored angle.
@@ -375,6 +405,10 @@ public final class PlacementBuilder {
             }
             String command = String.format(Locale.ROOT, "summon %s %.4f %.4f %.4f %s", id, e.pos().x, e.pos().y, e.pos().z, tag);
             return command.length() <= MAX_COMMAND ? command : null;
+        }
+
+        private Direction turn(Direction d) {
+            return t.rotation().rotate(t.mirror().mirror(d));
         }
 
         private static String nbt(@Nullable CompoundTag data) {

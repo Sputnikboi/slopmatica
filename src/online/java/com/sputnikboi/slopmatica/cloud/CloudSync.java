@@ -63,6 +63,8 @@ import org.slf4j.LoggerFactory;
 public final class CloudSync {
     private static final Logger LOGGER = LoggerFactory.getLogger("Slopmatica/cloud");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    /** This many files gone at once, and more than half of them, isn't taken for deleting. */
+    private static final int MANY_DELETED = 5;
     private static final long AUTOSYNC_INTERVAL_MS = 60_000;
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm");
     /** Declared after the statics the constructor uses (GSON), so they exist when it runs. */
@@ -119,7 +121,7 @@ public final class CloudSync {
     public @Nullable Source sourceOf(Path file) {
         if (!sourcesLoaded && account.uuid != null) {
             sourcesLoaded = true;
-            Map<String, Source> saved = SyncState.load(account.uuid).sources;
+            Map<String, Source> saved = SyncState.load(account).sources;
             if (sources.isEmpty() && saved != null) {
                 sources = saved;
             }
@@ -317,8 +319,15 @@ public final class CloudSync {
 
     private void sync() throws Exception {
         Path dir = cloudDir();
-        Files.createDirectories(dir);
-        SyncState state = SyncState.load(account.uuid);
+        if (!Files.isDirectory(dir)) {
+            Files.createDirectories(dir);
+        }
+        dir = dir.toRealPath(); // Followed if it's a link: walking the link itself finds nothing, as if all was deleted.
+        syncFolder(dir);
+    }
+
+    private void syncFolder(Path dir) throws Exception {
+        SyncState state = SyncState.load(account);
 
         JsonObject listing = getJson("/api/files");
         readUsage(listing);
@@ -348,64 +357,93 @@ public final class CloudSync {
         int up = 0, down = 0, removed = 0, keptModded = 0;
         boolean quotaHit = false;
         Path root = dir.toAbsolutePath().normalize();
-        for (String path : paths) {
-            if (!root.resolve(path).normalize().startsWith(root)) {
-                LOGGER.warn("Ignoring cloud path outside the cloud folder: {}", path);
-                continue;
-            }
-            String l = local.get(path), r = remote.get(path), base = state.synced.get(path);
-            if (l != null && l.equals(r)) {
-                state.synced.put(path, l);
-            } else if (l != null && r != null) {
-                if (l.equals(base)) {
-                    download(dir, path, r);
-                    state.synced.put(path, r);
-                    down++;
-                } else if (r.equals(base)) {
-                    if (!ModCheck.namespaces(dir.resolve(path)).isEmpty()) {
-                        keptModded++;
-                    } else if (quotaHit || !upload(dir, path, l)) {
-                        quotaHit = true;
-                    } else {
-                        state.synced.put(path, l);
-                        up++;
+        // Gone from here, but in the last sync and still in the cloud: deleted here. A lot at once is more likely a folder
+        // that was moved, emptied by something else or on a drive that isn't there: put those back instead.
+        long deleted = remote.entrySet().stream().filter(e -> !local.containsKey(e.getKey()) && e.getValue().equals(state.synced.get(e.getKey()))).count();
+        boolean restore = deleted >= MANY_DELETED && deleted * 2 > state.synced.size();
+        // Removals first: a file renamed only by its capitals is a removal and a new file, and on Windows and macOS the same one.
+        List<String> order = new java.util.ArrayList<>(paths);
+        order.sort(java.util.Comparator.comparing((String p) -> local.containsKey(p) && remote.containsKey(p)
+            || !java.util.Objects.equals(local.getOrDefault(p, remote.get(p)), state.synced.get(p))).thenComparing(p -> p));
+        int failed = 0;
+        String problem = "";
+        try {
+            for (String path : order) {
+                try {
+                    if (!root.resolve(path).normalize().startsWith(root)) {
+                        LOGGER.warn("Ignoring cloud path outside the cloud folder: {}", path);
+                        continue;
                     }
-                } else {
-                    // Both changed: keep the cloud's, save ours beside it (it uploads next sync).
-                    Path ours = dir.resolve(path);
-                    String conflict = SchematicFormats.baseName(ours) + " (conflict " + LocalDateTime.now().format(STAMP) + ")" + SchematicFormats.of(ours).extension;
-                    Files.move(ours, ours.resolveSibling(conflict));
-                    download(dir, path, r);
-                    state.synced.put(path, r);
-                    down++;
+                    String l = local.get(path), r = remote.get(path), base = state.synced.get(path);
+                    if (l != null && l.equals(r)) {
+                        state.synced.put(path, l);
+                    } else if (l != null && r != null) {
+                        if (l.equals(base)) {
+                            download(dir, path, r);
+                            state.synced.put(path, r);
+                            down++;
+                        } else if (r.equals(base)) {
+                            if (!ModCheck.namespaces(dir.resolve(path)).isEmpty()) {
+                                keptModded++;
+                            } else if (quotaHit || !upload(dir, path, l)) {
+                                quotaHit = true;
+                            } else {
+                                state.synced.put(path, l);
+                                up++;
+                            }
+                        } else {
+                            // Both changed: keep the cloud's, save ours beside it (it uploads next sync).
+                            Path ours = dir.resolve(path);
+                            String conflict = SchematicFormats.baseName(ours) + " (conflict " + LocalDateTime.now().format(STAMP) + ")" + SchematicFormats.of(ours).extension;
+                            Files.move(ours, ours.resolveSibling(conflict));
+                            download(dir, path, r);
+                            state.synced.put(path, r);
+                            down++;
+                        }
+                    } else if (l != null) {
+                        if (l.equals(base)) {
+                            // Synced before, gone from the cloud now: deleted there (website or another instance).
+                            trash(dir, path);
+                            state.synced.remove(path);
+                            removed++;
+                        } else if (!ModCheck.namespaces(dir.resolve(path)).isEmpty()) {
+                            // Modded schematics never go to the cloud (they'd be broken for everyone without the mod).
+                            keptModded++;
+                        } else if (quotaHit || !upload(dir, path, l)) {
+                            quotaHit = true;
+                        } else {
+                            state.synced.put(path, l);
+                            up++;
+                        }
+                    } else if (Files.exists(dir.resolve(path)) && remote.keySet().stream().anyMatch(o -> !o.equals(path) && o.equalsIgnoreCase(path))) {
+                        // Two cloud files whose names differ only in capitals, on a disk that can hold just one of them.
+                        LOGGER.warn("{} can't be kept here beside another file of that name", path);
+                    } else if (r.equals(base) && !restore) {
+                        // Synced before, deleted here: delete in the cloud too.
+                        request("DELETE", "/api/files/" + encodePath(path), HttpRequest.BodyPublishers.noBody(), Map.of(), true);
+                        state.synced.remove(path);
+                        removed++;
+                    } else {
+                        download(dir, path, r);
+                        state.synced.put(path, r);
+                        down++;
+                    }
+                } catch (IOException | RuntimeException e) {
+                    if (!loggedIn()) {
+                        throw e; // The login was refused: so will the rest be.
+                    }
+                    // One bad file (locked, a name this disk doesn't allow, refused by the server) doesn't stop the others.
+                    LOGGER.warn("Could not sync {}", path, e);
+                    failed++;
+                    problem = path + ": " + message(e);
+                    if (e instanceof java.net.ConnectException || e instanceof java.net.http.HttpTimeoutException) {
+                        throw e; // No connection: no use trying them all.
+                    }
                 }
-            } else if (l != null) {
-                if (l.equals(base)) {
-                    // Synced before, gone from the cloud now: deleted there (website or another instance).
-                    trash(dir, path);
-                    state.synced.remove(path);
-                    removed++;
-                } else if (!ModCheck.namespaces(dir.resolve(path)).isEmpty()) {
-                    // Modded schematics never go to the cloud (they'd be broken for everyone without the mod).
-                    keptModded++;
-                } else if (quotaHit || !upload(dir, path, l)) {
-                    quotaHit = true;
-                } else {
-                    state.synced.put(path, l);
-                    up++;
-                }
-            } else if (r.equals(base)) {
-                // Synced before, deleted here: delete in the cloud too.
-                request("DELETE", "/api/files/" + encodePath(path), HttpRequest.BodyPublishers.noBody(), Map.of(), true);
-                state.synced.remove(path);
-                removed++;
-            } else {
-                download(dir, path, r);
-                state.synced.put(path, r);
-                down++;
             }
+        } finally {
+            state.save(); // What did get through counts, whatever happened after.
         }
-        state.save();
         // Icons the website is missing: upload them once they have been rendered here.
         for (JsonElement e : listing.getAsJsonArray("files")) {
             JsonObject f = e.getAsJsonObject();
@@ -427,6 +465,12 @@ public final class CloudSync {
             CloudPresence.INSTANCE.refresh();
         }
         status = quotaHit ? "Cloud storage is full: some files were not uploaded" : "Synced " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
+        if (failed > 0) {
+            status = "Synced, except " + failed + " file" + (failed == 1 ? "" : "s") + " (" + problem + ")";
+        }
+        if (restore) {
+            status += " (" + deleted + " files missing here were put back; delete them on the website if you meant to)";
+        }
         if (keptModded > 0) {
             status += " (" + keptModded + " modded file" + (keptModded == 1 ? "" : "s") + " kept on this computer)";
         }
@@ -673,8 +717,18 @@ public final class CloudSync {
         record Hash(long size, long mtime, String sha) {
         }
 
-        static SyncState load(@Nullable String uuid) {
-            Path file = Minecraft.getInstance().gameDirectory.toPath().resolve("slopmatica").resolve("cloud-state-" + uuid + ".json");
+        /** Per server too: another one's files aren't this one's deleted ones. */
+        static SyncState load(Account account) {
+            Path folder = Minecraft.getInstance().gameDirectory.toPath().resolve("slopmatica");
+            Path file = folder.resolve("cloud-state-" + account.uuid + "-" + Integer.toHexString(account.url.toLowerCase(Locale.ROOT).hashCode()) + ".json");
+            Path old = folder.resolve("cloud-state-" + account.uuid + ".json"); // Up to 0.65.
+            if (!Files.exists(file) && Files.exists(old)) {
+                try {
+                    Files.move(old, file);
+                } catch (IOException e) {
+                    file = old;
+                }
+            }
             SyncState state = null;
             try {
                 state = GSON.fromJson(Files.readString(file), SyncState.class);

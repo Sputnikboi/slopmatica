@@ -54,7 +54,7 @@ public final class ModCheck {
     private static Set<String> read(Path file) {
         try {
             return namespaces(SchematicFormats.read(file));
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException | OutOfMemoryError e) {
             return Set.of();
         }
     }

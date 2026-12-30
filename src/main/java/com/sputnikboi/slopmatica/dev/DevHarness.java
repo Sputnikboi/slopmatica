@@ -237,6 +237,13 @@ public final class DevHarness {
             } else if (step.startsWith("scroll ") && mc.gui.screen() != null) {
                 Screen screen = mc.gui.screen();
                 screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, 0, Double.parseDouble(step.substring(7).trim()));
+            } else if (step.startsWith("scrollat ") && mc.gui.screen() != null) {
+                // scrollat <x> <y> <amount>: the wheel over that spot, a notch at a time
+                String[] parts = step.split(" ");
+                double by = Double.parseDouble(parts[3]);
+                for (int i = 0; i < Math.abs(by); i++) {
+                    mc.gui.screen().mouseScrolled(Double.parseDouble(parts[1]), Double.parseDouble(parts[2]), 0, Math.signum(by));
+                }
             } else if (step.startsWith("realkey ")) {
                 // realkey <key code>: press and release through the game's own keyboard handler (other mods' hooks run)
                 String k = step.substring(8).trim();
@@ -397,6 +404,11 @@ public final class DevHarness {
                     plan.outgrown(), plan.result().unplaced());
                 plan.groups().forEach(g -> LOGGER.info("dev storageplan group {} ({} stacks) {} -> {}", g.name().getString(), g.stacks(),
                     g.items().stream().map(com.sputnikboi.slopmatica.inventory.StorageGroups.Total::id).toList(), plan.homes(g.id())));
+            } else if (step.startsWith("renamegroup ")) {
+                // renamegroup <name>=<new name, or nothing for the suggested one>
+                String[] names = step.substring(12).split("=", 2);
+                com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.plan(mc).groups().stream().filter(g -> g.name().getString().equals(names[0].trim()))
+                    .findFirst().ifPresent(g -> com.sputnikboi.slopmatica.inventory.CustomGrouping.rename(g, names[1]));
             } else if (step.startsWith("highlight ")) {
                 // highlight <group name>: what the group's highlight toggle in the Storage Scan screen does
                 String name = step.substring(10).trim();
@@ -443,6 +455,18 @@ public final class DevHarness {
                 }
             } else if (step.equals("plan")) {
                 com.sputnikboi.slopmatica.plan.InventoryPlanner.INSTANCE.calculate(mc);
+            } else if (step.startsWith("audit") && mc.level != null) {
+                // audit [label]: how the world compares with the selected placement, block state by block state
+                audit(mc, step.substring(5).trim());
+            } else if (step.startsWith("ents ") && mc.level != null) {
+                // ents <x1> <y1> <z1> <x2> <y2> <z2>: the entities in that box, with where they face
+                double[] c = java.util.Arrays.stream(step.substring(5).trim().split(" ")).mapToDouble(Double::parseDouble).toArray();
+                mc.level.getEntities(mc.player, new net.minecraft.world.phys.AABB(c[0], c[1], c[2], c[3], c[4], c[5])).forEach(e ->
+                    LOGGER.info("dev entity {} at {} facing {} yaw {}", e.getType(), e.position(), e.getDirection(), e.getYRot()));
+            } else if (step.equals("boxes")) {
+                LOGGER.info("dev boxes: {}", com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.boxes(mc).size());
+            } else if (step.startsWith("openworld ")) {
+                mc.createWorldOpenFlows().openWorld(step.substring(10).trim(), () -> { });
             } else if (step.equals("quit")) {
                 mc.stop();
             } else {
@@ -450,6 +474,26 @@ public final class DevHarness {
             }
             return;
         }
+    }
+
+    private static void audit(Minecraft mc, String label) {
+        if (PlacementManager.INSTANCE.selected().isEmpty()) {
+            LOGGER.info("dev audit {}: no placement", label);
+            return;
+        }
+        var t = PlacementManager.INSTANCE.selected().orElseThrow().transform();
+        var b = t.worldBounds();
+        int same = 0, wrong = 0;
+        for (BlockPos pos : BlockPos.betweenClosed(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ())) {
+            var want = t.stateAt(pos.getX(), pos.getY(), pos.getZ());
+            var have = mc.level.getBlockState(pos);
+            if (want == null || want == have) {
+                same += want == null || want.isAir() ? 0 : 1;
+            } else if (++wrong <= 12) {
+                LOGGER.info("dev audit {} differs at {}: want {} have {}", label, pos.toShortString(), want, have);
+            }
+        }
+        LOGGER.info("dev audit {}: {} blocks as wanted, {} not", label, same, wrong);
     }
 
     private static void renderThumbs(Minecraft mc, java.nio.file.Path src, java.nio.file.Path out) {

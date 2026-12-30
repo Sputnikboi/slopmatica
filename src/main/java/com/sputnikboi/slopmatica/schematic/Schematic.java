@@ -82,7 +82,8 @@ public final class Schematic {
         Map<String, Long> missing = new HashMap<>();
         Map<String, Integer> missingEntities = new HashMap<>();
         Set<String> namespaces = new TreeSet<>();
-        for (RawSchematic.Region r : raw.regions()) {
+        for (RawSchematic.Region old : raw.regions()) {
+            RawSchematic.Region r = upgradeData(old, raw.dataVersion());
             BlockState[] palette = new BlockState[r.palette().size()];
             String[] unknown = new String[palette.length];
             boolean anyUnknown = false;
@@ -123,6 +124,28 @@ public final class Schematic {
         namespaces.remove("minecraft");
         namespaces.remove("");
         return new Schematic(raw.name(), source, regions, parser.unknownBlocks(), sortedByCount(missing), sortedByCount(missingEntities), namespaces);
+    }
+
+    /** Block entity and entity data from an older game version, brought up to date like a world's: sign text, items, entity ids... */
+    private static RawSchematic.Region upgradeData(RawSchematic.Region r, int from) {
+        int to = net.minecraft.SharedConstants.getCurrentVersion().dataVersion().version();
+        if (from <= 0 || from >= to || r.tileEntities().isEmpty() && r.entities().isEmpty()) {
+            return r;
+        }
+        Map<Long, CompoundTag> tiles = new HashMap<>();
+        r.tileEntities().forEach((pos, tag) -> tiles.put(pos, upgrade(net.minecraft.util.datafix.fixes.References.BLOCK_ENTITY, tag, from, to)));
+        List<EntityData> entities = r.entities().stream()
+            .map(e -> new EntityData(e.pos(), e.blockPos(), upgrade(net.minecraft.util.datafix.fixes.References.ENTITY_TREE, e.nbt(), from, to))).toList();
+        return new RawSchematic.Region(r.name(), r.minX(), r.minY(), r.minZ(), r.sizeX(), r.sizeY(), r.sizeZ(), r.palette(), r.blocks(), tiles, entities);
+    }
+
+    private static CompoundTag upgrade(com.mojang.datafixers.DSL.TypeReference type, CompoundTag tag, int from, int to) {
+        try {
+            return net.minecraft.util.datafix.DataFixers.getDataFixer()
+                .update(type, new com.mojang.serialization.Dynamic<>(net.minecraft.nbt.NbtOps.INSTANCE, tag), from, to).getValue() instanceof CompoundTag fixed ? fixed : tag;
+        } catch (RuntimeException e) {
+            return tag; // Odd data: better as it was than not at all.
+        }
     }
 
     private static String namespaceOf(String id) {

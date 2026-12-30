@@ -175,6 +175,11 @@ public class SchematicBrowserScreen extends Screen {
         }
     }
 
+    /** Six buttons in a row: as wide as their text when there's no room for more. */
+    private int footerWidth(String key) {
+        return width >= 660 ? 100 : Math.min(100, font.width(Component.translatable(key)) + 12);
+    }
+
     @Override
     protected void init() {
         LinearLayout header = layout.addToHeader(LinearLayout.vertical().spacing(4));
@@ -205,18 +210,18 @@ public class SchematicBrowserScreen extends Screen {
         LinearLayout footer = layout.addToFooter(LinearLayout.vertical().spacing(6));
         footer.defaultCellSetting().alignHorizontallyCenter();
         infoLabel = footer.addChild(new StringWidget(Math.min(width - 20, 400), 9, Component.empty(), font));
-        LinearLayout buttons = footer.addChild(LinearLayout.horizontal().spacing(8));
-        loadButton = buttons.addChild(Button.builder(Component.translatable("slopmatica.browser.load"), b -> activate(list.getSelected())).width(100)
+        LinearLayout buttons = footer.addChild(LinearLayout.horizontal().spacing(width < 660 ? 4 : 8));
+        loadButton = buttons.addChild(Button.builder(Component.translatable("slopmatica.browser.load"), b -> activate(list.getSelected())).width(footerWidth("slopmatica.browser.load"))
             .tooltip(Tooltip.create(Component.translatable("slopmatica.browser.load.tooltip"))).build());
         loadSavedButton = buttons.addChild(Button.builder(Component.translatable("slopmatica.browser.load_saved"), b -> loadAtSaved(list.getSelected()))
-            .width(100).build());
+            .width(footerWidth("slopmatica.browser.load_saved")).build());
         loadSavedButton.active = false;
         uploadButton = buttons.addChild(Button.builder(Component.translatable("slopmatica.browser.upload"), b -> {
             FileEntry selected = list.getSelected();
             if (selected != null && selected.kind == Kind.FILE) {
                 Online.upload(selected.path);
             }
-        }).width(100).tooltip(Tooltip.create(Component.translatable("slopmatica.browser.upload.tooltip"))).build());
+        }).width(footerWidth("slopmatica.browser.upload")).tooltip(Tooltip.create(Component.translatable("slopmatica.browser.upload.tooltip"))).build());
         buttons.addChild(Button.builder(Component.translatable("slopmatica.info.button"), b -> {
             FileEntry selected = list.getSelected();
             if (selected != null && selected.kind == Kind.FILE) {
@@ -225,9 +230,9 @@ public class SchematicBrowserScreen extends Screen {
                 META_CACHE.remove(selected.path);
                 minecraft.gui.setScreen(new SchematicInfoScreen(this, selected.path, null));
             }
-        }).width(100).tooltip(Tooltip.create(Component.translatable("slopmatica.info.button.tooltip"))).build());
-        buttons.addChild(Button.builder(Component.translatable("slopmatica.browser.open_folder"), b -> Blaze3D.openPath(current)).width(100).build());
-        buttons.addChild(Button.builder(CommonComponents.GUI_BACK, b -> onClose()).width(100).build());
+        }).width(footerWidth("slopmatica.info.button")).tooltip(Tooltip.create(Component.translatable("slopmatica.info.button.tooltip"))).build());
+        buttons.addChild(Button.builder(Component.translatable("slopmatica.browser.open_folder"), b -> Blaze3D.openPath(current)).width(footerWidth("slopmatica.browser.open_folder")).build());
+        buttons.addChild(Button.builder(CommonComponents.GUI_BACK, b -> onClose()).width(footerWidth("gui.back")).build());
 
         // Added in reading order rather than via layout.visitWidgets (header, footer, contents), so
         // Tab goes search box -> file list -> buttons.

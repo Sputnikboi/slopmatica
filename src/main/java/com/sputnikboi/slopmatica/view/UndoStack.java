@@ -101,6 +101,11 @@ public final class UndoStack {
         return null;
     }
 
+    /** Joined or left a world: its steps mean nothing in the next one. */
+    public void clear() {
+        steps.clear();
+    }
+
     public boolean isEmpty() {
         return steps.isEmpty();
     }

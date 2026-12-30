@@ -37,6 +37,7 @@ public final class Online {
         ClientTickEvents.END_CLIENT_TICK.register(mc -> SettingsProfiles.INSTANCE.tick());
         ClientTickEvents.END_CLIENT_TICK.register(com.sputnikboi.slopmatica.cloud.FruitbowlPack.INSTANCE::tick);
         Updates.INSTANCE.checkLastUpdate();
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(mc -> SettingsProfiles.INSTANCE.onStart());
         ClientTickEvents.END_CLIENT_TICK.register(Updates.INSTANCE::tick);
         Telemetry telemetry = Telemetry.INSTANCE;
         PlacementManager.INSTANCE.addListener(telemetry::placementsChanged);

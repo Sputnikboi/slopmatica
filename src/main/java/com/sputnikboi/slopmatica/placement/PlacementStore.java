@@ -57,6 +57,9 @@ public final class PlacementStore {
     private @Nullable Path file;
     /** Saved entries not (yet) backed by a live placement: loading, or their schematic is missing. */
     private final List<JsonObject> pending = new ArrayList<>();
+    /** Those of {@link #pending} whose file couldn't be read, and how many are still being read. */
+    private final List<JsonObject> failed = new ArrayList<>();
+    private int loading;
     private boolean dirty;
     private long dirtySince;
     /** Set while restoring, so the placements being re-added don't each trigger a save. */
@@ -68,6 +71,8 @@ public final class PlacementStore {
     public void onJoin(Minecraft mc) {
         file = storeFile(mc);
         pending.clear();
+        failed.clear();
+        loading = 0;
         PlacementManager.INSTANCE.clear();
         dirty = false;
         if (file == null || !Files.isRegularFile(file)) {
@@ -78,6 +83,7 @@ public final class PlacementStore {
             entries = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonArray("placements");
         } catch (IOException | RuntimeException e) {
             LOGGER.error("Could not read {}", file, e);
+            com.sputnikboi.slopmatica.config.SlopmaticaConfig.keepBad(file);
             return;
         }
         for (JsonElement element : entries) {
@@ -85,12 +91,47 @@ public final class PlacementStore {
                 restore(element.getAsJsonObject());
             }
         }
+        reportFailed(); // All of them, if none could even be started on.
+    }
+
+    /** One message for every build that couldn't be restored, once the last one is done loading. */
+    private void reportFailed() {
+        if (loading > 0 || failed.isEmpty()) {
+            return;
+        }
+        String names = String.join(", ", failed.stream().limit(5).map(PlacementStore::nameOf).toList()) + (failed.size() > 5 ? ", …" : "");
+        SlopmaticaActions.chat(Component.translatable("slopmatica.placements.not_restored", failed.size(), names).withColor(SlopmaticaActions.ERROR));
+    }
+
+    private static String nameOf(JsonObject entry) {
+        try {
+            return entry.get("name").getAsString();
+        } catch (RuntimeException e) {
+            return "?";
+        }
+    }
+
+    /** A saved placement whose schematic file is missing or unreadable. */
+    public record Missing(String name, String file, JsonObject entry) {
+    }
+
+    /** Placements waiting for their file to come back, for the list of loaded ones. */
+    public List<Missing> missing() {
+        return failed.stream().filter(pending::contains).map(e -> new Missing(nameOf(e), e.has("file") ? e.get("file").getAsString() : "?", e)).toList();
+    }
+
+    /** Stops keeping a placement whose file is gone. */
+    public void forget(Missing missing) {
+        failed.remove(missing.entry());
+        pending.remove(missing.entry());
+        saveNow();
     }
 
     public void onDisconnect() {
         saveNow();
         file = null;
         pending.clear();
+        failed.clear();
         restoring = true;
         PlacementManager.INSTANCE.clear();
         restoring = false;
@@ -116,9 +157,11 @@ public final class PlacementStore {
             source = resolve(entry.get("file").getAsString());
         } catch (RuntimeException e) {
             pending.add(entry);
+            failed.add(entry);
             return;
         }
         pending.add(entry);
+        loading++;
         CompletableFuture.supplyAsync(() -> {
             try {
                 return Schematic.load(source);
@@ -126,13 +169,15 @@ public final class PlacementStore {
                 throw new UncheckedIOException(e);
             }
         }, Util.ioPool()).whenCompleteAsync((schematic, error) -> {
-            if (!pending.contains(entry)) {
+            if (pending.stream().noneMatch(e -> e == entry)) {
                 return; // Left the world meanwhile.
             }
+            loading--;
             if (error != null) {
                 // Keep the entry so it comes back once the file does.
-                SlopmaticaActions.chat(Component.literal("[Slopmatica] Placement " + entry.get("name").getAsString()
-                    + " not restored: " + source.getFileName() + " is missing or unreadable").withColor(SlopmaticaActions.ERROR));
+                LOGGER.warn("Placement {} not restored: {} ({})", nameOf(entry), source, error.getCause() != null ? error.getCause().getMessage() : error.getMessage());
+                failed.add(entry);
+                reportFailed();
                 return;
             }
             pending.remove(entry);
@@ -172,6 +217,7 @@ public final class PlacementStore {
             } finally {
                 restoring = false;
             }
+            reportFailed();
         }, Minecraft.getInstance());
     }
 
@@ -289,6 +335,20 @@ public final class PlacementStore {
             return null;
         }
         String safe = key.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._-]+", "_");
-        return mc.gameDirectory.toPath().resolve("slopmatica").resolve(folder).resolve(safe + ".json");
+        Path dir = mc.gameDirectory.toPath().resolve("slopmatica").resolve(folder);
+        if (key.chars().allMatch(c -> c < 128)) {
+            return dir.resolve(safe + ".json");
+        }
+        // Names in other alphabets all come out as "_", so tell those worlds apart by a hash of the full name.
+        Path own = dir.resolve(safe + "-" + Integer.toHexString(key.hashCode()) + ".json"), shared = dir.resolve(safe + ".json");
+        if (!Files.exists(own) && Files.exists(shared)) {
+            try {
+                Files.copy(shared, own); // From before the hash: whichever world it was, nothing gets lost.
+            } catch (IOException e) {
+                LOGGER.warn("Could not copy {}", shared, e);
+                return shared;
+            }
+        }
+        return own;
     }
 }

@@ -94,6 +94,16 @@ public final class Layers {
         set(mode == Mode.ALL ? Mode.SINGLE : mode, y);
     }
 
+    private String world = "";
+
+    /** Joined a world: another one than last time starts with all layers shown. */
+    public void onJoin(String world) {
+        if (!world.equals(this.world)) {
+            this.world = world;
+            mode = Mode.ALL;
+        }
+    }
+
     private void set(Mode mode, int layer) {
         this.mode = mode;
         this.layer = layer;

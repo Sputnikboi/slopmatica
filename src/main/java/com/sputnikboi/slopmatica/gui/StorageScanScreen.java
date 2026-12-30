@@ -254,14 +254,6 @@ public class StorageScanScreen extends Screen {
         layout.arrangeElements();
     }
 
-    private static String amount(int n) {
-        if (n < 64) {
-            return Integer.toString(n);
-        }
-        int stacks = n / 64, rest = n % 64;
-        return String.format(Locale.ROOT, "%,d (%d×64%s)", n, stacks, rest == 0 ? "" : " + " + rest);
-    }
-
     @Override
     protected void repositionElements() {
         layout.arrangeElements();
@@ -391,7 +383,7 @@ public class StorageScanScreen extends Screen {
             this.total = total;
             this.removed = StorageScan.INSTANCE.isRemoved(total.id());
             this.stack = new ItemStack(total.item());
-            this.detail = amount(total.count()) + "   " + Component.translatable("slopmatica.storage.in_boxes", total.boxes().size()).getString();
+            this.detail = com.sputnikboi.slopmatica.verify.MaterialList.amount(total.item(), total.count()) + "   " + Component.translatable("slopmatica.storage.in_boxes", total.boxes().size()).getString();
         }
 
         @Override
@@ -462,7 +454,7 @@ public class StorageScanScreen extends Screen {
         FindRow(Total total) {
             this.total = total;
             this.stack = new ItemStack(total.item());
-            this.detail = amount(total.count()) + "   " + Component.translatable("slopmatica.storage.in_boxes", total.boxes().size()).getString();
+            this.detail = com.sputnikboi.slopmatica.verify.MaterialList.amount(total.item(), total.count()) + "   " + Component.translatable("slopmatica.storage.in_boxes", total.boxes().size()).getString();
         }
 
         @Override

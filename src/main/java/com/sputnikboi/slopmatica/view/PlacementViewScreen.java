@@ -219,6 +219,7 @@ public class PlacementViewScreen extends Screen {
             Placement p = view.placement();
             Button reset = addRenderableWidget(Button.builder(Component.translatable("slopmatica.tool.crop.reset"), b -> {
                 if (p != null) {
+                    UndoStack.INSTANCE.saveBuild(p);
                     p.setCrop(null);
                     PlacementManager.INSTANCE.changed();
                     rebuildWidgets();

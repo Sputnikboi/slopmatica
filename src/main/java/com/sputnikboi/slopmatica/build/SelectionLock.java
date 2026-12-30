@@ -51,6 +51,25 @@ public final class SelectionLock {
         return true;
     }
 
+    /** Whether the clicked block is outside the selection (without a warning, unlike {@link #blocks}). */
+    public static boolean outside(BlockHitResult hit) {
+        BlockPos pos = hit.getBlockPos();
+        return !Selection.INSTANCE.contains(pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    /**
+     * Items a right click uses by themselves, whatever is behind the crosshair: food, potions, bows, shields, pearls...
+     * The lock is about blocks, so it lets these through.
+     */
+    public static boolean usedInAir(net.minecraft.world.item.ItemStack stack) {
+        var item = stack.getItem();
+        return stack.has(net.minecraft.core.component.DataComponents.CONSUMABLE) || stack.has(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS)
+            || item instanceof net.minecraft.world.item.ProjectileWeaponItem || item instanceof net.minecraft.world.item.TridentItem
+            || item instanceof net.minecraft.world.item.ProjectileItem || item instanceof net.minecraft.world.item.EnderpearlItem
+            || item instanceof net.minecraft.world.item.EnderEyeItem || item instanceof net.minecraft.world.item.FishingRodItem
+            || item instanceof net.minecraft.world.item.SpyglassItem || item instanceof net.minecraft.world.item.InstrumentItem;
+    }
+
     /** Using an item on a block: a block being placed must land inside; anything else, the block clicked must be inside. */
     public static boolean blocksUse(InteractionHand hand, BlockHitResult hit) {
         Minecraft mc = Minecraft.getInstance();

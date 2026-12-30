@@ -75,7 +75,10 @@ public final class PlacementView {
     private Tool tool = Tool.MOVE;
 
     /** Where a carried build was picked up, for cancelling the move. */
+    private boolean pausedByFocus;
     private @Nullable BlockPos carryStart;
+    private Rotation carryRotation = Rotation.NONE;
+    private net.minecraft.world.level.block.Mirror carryMirror = net.minecraft.world.level.block.Mirror.NONE;
 
     /** Origin minus the targeted block when picked up, so it doesn't jump to the crosshair. */
     private @Nullable BlockPos carryOffset;
@@ -283,11 +286,17 @@ public final class PlacementView {
             return;
         }
         if (mc.gui.screen() instanceof PauseScreen) {
+            // Unless it's the game pausing itself because another window has the focus.
+            pausedByFocus |= !mc.isWindowActive();
+            if (pausedByFocus) {
+                return;
+            }
             // Escape leaves the view rather than pausing.
             mc.gui.setScreen(null);
             exit(mc);
             return;
         }
+        pausedByFocus = false;
         xo = x;
         yo = y;
         zo = z;
@@ -648,6 +657,8 @@ public final class PlacementView {
         BlockPos target = target(mc);
         UndoStack.INSTANCE.saveBuild(p);
         carryStart = p.transform().origin();
+        carryRotation = p.transform().rotation();
+        carryMirror = p.transform().mirror();
         carryOffset = p.transform().origin().subtract(target);
         lastTarget = target;
         SlopmaticaActions.actionBar(Component.literal("Carrying " + p.name() + " (left click to put down)").withColor(SlopmaticaActions.ACCENT));
@@ -657,6 +668,8 @@ public final class PlacementView {
     private void cancelCarry(Placement p) {
         carryOffset = null;
         if (carryStart != null) {
+            p.setRotation(carryRotation); // Turned on the way: that moved the origin too.
+            p.setMirror(carryMirror);
             p.setOrigin(carryStart);
             PlacementManager.INSTANCE.changed();
         }

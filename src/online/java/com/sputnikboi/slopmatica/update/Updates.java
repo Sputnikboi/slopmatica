@@ -162,8 +162,9 @@ public final class Updates {
                 ProcessBuilder pb = windows
                     ? new ProcessBuilder("cmd", "/c", "for /L %i in (1,1,30) do @(if exist \"" + oldJar + "\" (del /f /q \"" + oldJar
                         + "\" >nul 2>&1 & ping 127.0.0.1 -n 2 >nul))" + " & if not exist \"" + oldJar + "\" move /y \"" + pendingJar + "\" \"" + target + "\"")
-                    : new ProcessBuilder("sh", "-c", "i=0; while [ -e '" + oldJar + "' ] && [ $i -lt 30 ]; do sleep 1; rm -f '" + oldJar + "'; i=$((i+1)); done; "
-                        + "[ -e '" + oldJar + "' ] || mv -f '" + pendingJar + "' '" + target + "'");
+                    // Paths as arguments, not in the script: a folder like "Elias's stuff" would end the quotes.
+                    : new ProcessBuilder("sh", "-c", "i=0; while [ -e \"$1\" ] && [ $i -lt 30 ]; do sleep 1; rm -f \"$1\"; i=$((i+1)); done; "
+                        + "[ -e \"$1\" ] || mv -f \"$2\" \"$3\"", "sh", oldJar.toString(), pendingJar.toString(), target.toString());
                 pb.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
             } catch (IOException e) {
                 LOGGER.error("Could not start the update helper", e);

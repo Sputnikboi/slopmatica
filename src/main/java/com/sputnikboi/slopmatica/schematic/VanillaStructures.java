@@ -36,6 +36,9 @@ public final class VanillaStructures {
 
     /** True for files under the Vanilla folder (credited to Mojang in the browser). */
     public static boolean contains(Path file) {
+        if (net.minecraft.client.Minecraft.getInstance() == null) {
+            return false; // Tests: no game, no folder.
+        }
         return file.toAbsolutePath().normalize().startsWith(folder().toAbsolutePath().normalize());
     }
 

@@ -193,7 +193,7 @@ final class SectionMeshBuilder {
                     }
                     if (in.outlined()[st.ordinal()]) {
                         BufferBuilder into = st == BlockStatus.VARIANT || st == BlockStatus.WRONG ? alerts
-                            : st == BlockStatus.MISSING && in.carried().contains(want.getBlock().asItem()) ? carried : lines;
+                            : st == BlockStatus.MISSING && in.carried().contains(com.sputnikboi.slopmatica.verify.MaterialList.itemFor(want)) ? carried : lines;
                         outline(into, x, y, z, i, st, pos);
                     }
                 }

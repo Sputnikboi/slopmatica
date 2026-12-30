@@ -64,14 +64,17 @@ public class SlopmaticaMenuScreen extends Screen {
     protected void init() {
         Online.checkUpdates();
         layout.addTitleHeader(title, font);
-        column = layout.addToContents(LinearLayout.vertical().spacing(8));
+        boolean low = height < 300; // 1080p at the largest scale: 270.
+        column = layout.addToContents(LinearLayout.vertical().spacing(low ? 4 : 8));
         column.defaultCellSetting().alignHorizontallyCenter();
 
-        column.addChild(Button.builder(Component.translatable("slopmatica.menu.load"), b -> minecraft.gui.setScreen(new SchematicBrowserScreen(this)))
-            .width(BUTTON_WIDTH).build());
+        LinearLayout top = low ? column.addChild(LinearLayout.horizontal().spacing(4)) : column;
+        int topWidth = low ? (BUTTON_WIDTH - 4) / 2 : BUTTON_WIDTH;
+        top.addChild(Button.builder(Component.translatable("slopmatica.menu.load"), b -> minecraft.gui.setScreen(new SchematicBrowserScreen(this)))
+            .width(topWidth).build());
         int loaded = PlacementManager.INSTANCE.placements().size();
-        column.addChild(Button.builder(Component.translatable("slopmatica.menu.placements", loaded), b -> minecraft.gui.setScreen(new PlacementsScreen(this)))
-            .width(BUTTON_WIDTH).build());
+        top.addChild(Button.builder(Component.translatable(low ? "slopmatica.menu.placements.short" : "slopmatica.menu.placements", loaded), b -> minecraft.gui.setScreen(new PlacementsScreen(this)))
+            .width(topWidth).build());
         Placement active = PlacementManager.INSTANCE.selected().orElse(null);
         boolean planOn = com.sputnikboi.slopmatica.plan.InventoryPlanner.INSTANCE.plan() != null;
         int half = (BUTTON_WIDTH - 4 - (planOn ? 24 : 0)) / 2; // Room for the plan's ✖ when it's on.
@@ -102,7 +105,10 @@ public class SlopmaticaMenuScreen extends Screen {
             onClose();
             Clipboard.INSTANCE.paste(minecraft);
         }).width((BUTTON_WIDTH - 8) / 3).tooltip(Tooltip.create(Component.translatable("slopmatica.menu.paste.tooltip"))).build()).active = inWorld;
-        copyRow.addChild(Button.builder(Component.translatable("slopmatica.menu.clear_selection"), b -> Selection.INSTANCE.clear())
+        copyRow.addChild(Button.builder(Component.translatable("slopmatica.menu.clear_selection"), b -> {
+            com.sputnikboi.slopmatica.view.UndoStack.INSTANCE.saveSelection();
+            Selection.INSTANCE.clear();
+        })
             .width(BUTTON_WIDTH - 8 - 2 * ((BUTTON_WIDTH - 8) / 3)).build()).active = inWorld;
         column.addChild(Button.builder(Component.translatable(com.sputnikboi.slopmatica.inventory.StorageScan.INSTANCE.on() ? "slopmatica.menu.storage.on" : "slopmatica.menu.storage"),
                 b -> minecraft.gui.setScreen(new StorageScanScreen(this)))
@@ -159,7 +165,7 @@ public class SlopmaticaMenuScreen extends Screen {
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
         super.extractBackground(graphics, mouseX, mouseY, a);
         if (column != null) {
-            int pad = 10;
+            int pad = height < 300 ? 3 : 10;
             graphics.fill(column.getX() - pad, column.getY() - pad, column.getX() + column.getWidth() + pad, column.getY() + column.getHeight() + pad, 0x90000000);
         }
     }

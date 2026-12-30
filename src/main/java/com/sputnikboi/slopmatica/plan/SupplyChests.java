@@ -115,8 +115,13 @@ public final class SupplyChests {
                     }
                 }).join();
             } else {
-                mc.player.connection.sendCommand(String.format(Locale.ROOT, "setblock %d %d %d %s%s keep",
-                    pos.getX(), pos.getY(), pos.getZ(), BlockStateParser.serialize(state), data));
+                String command = String.format(Locale.ROOT, "setblock %d %d %d %s%s keep",
+                    pos.getX(), pos.getY(), pos.getZ(), BlockStateParser.serialize(state), data);
+                if (command.length() > Short.MAX_VALUE) {
+                    SlopmaticaActions.chat(Component.translatable("slopmatica.supply.too_long", chests.get(i).getFirst().getHoverName()).withColor(SlopmaticaActions.ERROR));
+                    continue; // The server would disconnect you for it.
+                }
+                mc.player.connection.sendCommand(command);
             }
             placed++;
         }
@@ -150,14 +155,14 @@ public final class SupplyChests {
                         if (want == null || want.isAir()) {
                             continue;
                         }
-                        Item item = want.getBlock().asItem();
-                        int n = MaterialList.itemCount(want);
-                        if (item == Items.AIR || n == 0 || p.ignoredMaterials().contains(item)) {
-                            continue;
+                        Item item = MaterialList.itemFor(want), plant = MaterialList.pottedFor(want);
+                        boolean loaded = com.sputnikboi.slopmatica.verify.Chunks.loaded(level, SectionPos.blockToSectionCoord(x), SectionPos.blockToSectionCoord(z));
+                        BlockState have = loaded ? level.getBlockState(pos.set(x, y, z)) : null;
+                        if (plant != null && !p.ignoredMaterials().contains(plant) && MaterialList.pottedMissing(want, have)) {
+                            plain.merge(plant, 1L, Long::sum);
                         }
-                        boolean loaded = level.hasChunk(SectionPos.blockToSectionCoord(x), SectionPos.blockToSectionCoord(z));
-                        BlockStatus status = loaded ? BlockMatcher.compare(want, level.getBlockState(pos.set(x, y, z))) : BlockStatus.MISSING;
-                        if (status != BlockStatus.MISSING && status != BlockStatus.WRONG) {
+                        int n = MaterialList.shortfall(want, have);
+                        if (item == Items.AIR || n == 0 || p.ignoredMaterials().contains(item)) {
                             continue;
                         }
                         ItemStack withData = withBlockData(want, t.tileEntityAt(x, y, z));
@@ -234,12 +239,7 @@ public final class SupplyChests {
             (stack.is(ItemTags.SHULKER_BOXES) ? chestLevel : loose).add(stack);
         }
         for (int i = 0; i < loose.size(); i += SLOTS) {
-            List<ItemStack> contents = loose.subList(i, Math.min(loose.size(), i + SLOTS));
-            ItemStack box = new ItemStack(Items.SHULKER_BOX);
-            box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(contents));
-            box.set(DataComponents.CUSTOM_NAME, contents.getFirst().getHoverName().copy()
-                .append(contents.size() > 1 ? Component.literal(" …") : Component.empty()));
-            chestLevel.add(box);
+            box(loose.subList(i, Math.min(loose.size(), i + SLOTS)), size, chestLevel);
         }
         List<List<ItemStack>> chests = new ArrayList<>();
         List<ItemStack> chest = new ArrayList<>();
@@ -255,6 +255,21 @@ public final class SupplyChests {
             chests.add(chest);
         }
         return chests;
+    }
+
+    /** One shulker box, or several when all of it is too long for one command (signs, books, heads). */
+    private static void box(List<ItemStack> contents, java.util.function.ToIntFunction<List<ItemStack>> size, List<ItemStack> out) {
+        ItemStack box = new ItemStack(Items.SHULKER_BOX);
+        box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(contents));
+        box.set(DataComponents.CUSTOM_NAME, contents.getFirst().getHoverName().copy()
+            .append(contents.size() > 1 ? Component.literal(" …") : Component.empty()));
+        if (contents.size() > 1 && size.applyAsInt(List.of(box)) > MAX_COMMAND) {
+            int half = contents.size() / 2;
+            box(contents.subList(0, half), size, out);
+            box(contents.subList(half, contents.size()), size, out);
+        } else {
+            out.add(box);
+        }
     }
 
     private static @Nullable ListTag itemsTag(net.minecraft.resources.RegistryOps<Tag> ops, List<ItemStack> chest) {

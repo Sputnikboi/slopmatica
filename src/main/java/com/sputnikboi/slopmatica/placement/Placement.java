@@ -4,6 +4,7 @@ import com.sputnikboi.slopmatica.schematic.EntityData;
 import com.sputnikboi.slopmatica.schematic.Schematic;
 import net.minecraft.world.phys.Vec3;
 import java.util.LinkedHashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -242,7 +243,7 @@ public final class Placement {
                 BlockState[] src = regions.get(i).palette();
                 BlockState[] dst = new BlockState[src.length];
                 for (int j = 0; j < src.length; j++) {
-                    dst[j] = src[j].mirror(mirror).rotate(rotation);
+                    dst[j] = Mirrors.mirror(src[j], mirror).rotate(rotation);
                 }
                 palettes[i] = dst;
             }
@@ -266,6 +267,20 @@ public final class Placement {
 
         public BoundingBox worldBounds() {
             return worldBounds;
+        }
+
+        /** The box of each region in the world, cut to the crop. */
+        public List<BoundingBox> regionBounds() {
+            List<BoundingBox> out = new ArrayList<>();
+            for (Schematic.Region region : regions) {
+                BoundingBox r = region.bounds();
+                BoundingBox w = BoundingBox.fromCorners(toWorld(r.minX(), r.minY(), r.minZ()), toWorld(r.maxX(), r.maxY(), r.maxZ()));
+                if (w.intersects(worldBounds)) {
+                    out.add(new BoundingBox(Math.max(w.minX(), worldBounds.minX()), Math.max(w.minY(), worldBounds.minY()), Math.max(w.minZ(), worldBounds.minZ()),
+                        Math.min(w.maxX(), worldBounds.maxX()), Math.min(w.maxY(), worldBounds.maxY()), Math.min(w.maxZ(), worldBounds.maxZ())));
+                }
+            }
+            return out;
         }
 
         /**
@@ -335,15 +350,13 @@ public final class Placement {
                     return null;
                 }
             }
-            if (state != null && !shownItems.isEmpty() && !state.isAir() && !shownItems.contains(state.getBlock().asItem())
-                && !shownItems.contains(Objects.requireNonNullElse(com.sputnikboi.slopmatica.verify.MaterialList.bucketFor(state), Items.AIR))) {
+            if (state != null && !shownItems.isEmpty() && !state.isAir() && !com.sputnikboi.slopmatica.verify.MaterialList.usesAny(shownItems, state)) {
                 return null;
             }
             if (state != null && state.isAir() && ignoreAir) {
                 return null;
             }
-            if (state != null && !hiddenItems.isEmpty() && !state.isAir() && (hiddenItems.contains(state.getBlock().asItem())
-                || hiddenItems.contains(Objects.requireNonNullElse(com.sputnikboi.slopmatica.verify.MaterialList.bucketFor(state), Items.AIR)))) {
+            if (state != null && !hiddenItems.isEmpty() && !state.isAir() && com.sputnikboi.slopmatica.verify.MaterialList.usesAny(hiddenItems, state)) {
                 return null;
             }
             return state;
@@ -373,6 +386,9 @@ public final class Placement {
             List<EntityData> out = new java.util.ArrayList<>();
             for (Schematic.Region region : regions) {
                 for (EntityData e : region.entities()) {
+                    if (crop != null && !crop.isInside(e.blockPos())) {
+                        continue;
+                    }
                     double x = e.pos().x, z = e.pos().z;
                     switch (mirror) {
                         case LEFT_RIGHT -> z = 1 - z;

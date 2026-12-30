@@ -115,7 +115,7 @@ public final class BlockInfoHud {
         int x = graphics.guiWidth() - panelW - 4;
         int y = 4;
         graphics.fill(x, y, x + panelW, y + 6 + lines.size() * 11, 0x90000000);
-        ItemStack stack = new ItemStack(t.want().getBlock().asItem());
+        ItemStack stack = new ItemStack(MaterialList.itemFor(t.want()));
         if (!stack.is(Items.AIR)) {
             graphics.item(stack, x + 4, y + 4);
         }

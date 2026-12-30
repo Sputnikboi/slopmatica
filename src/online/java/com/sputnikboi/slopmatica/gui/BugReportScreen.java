@@ -62,14 +62,15 @@ public class BugReportScreen extends Screen {
             .withValues(List.of("bug", "suggestion", "other"))
             .create(left, y, W, 20, Component.translatable("slopmatica.report.type"), (b, v) -> type = v));
         y += 26;
+        int boxHeight = Math.clamp(height - 214, 40, 90); // What the rest leaves.
         MultiLineEditBox box = addRenderableWidget(MultiLineEditBox.builder().setX(left).setY(y)
             .setPlaceholder(Component.translatable("slopmatica.report.placeholder"))
-            .build(font, W, 90, Component.translatable("slopmatica.report.message")));
+            .build(font, W, boxHeight, Component.translatable("slopmatica.report.message")));
         box.setCharacterLimit(4000);
         box.setValue(message);
         box.setValueListener(v -> message = v);
         setInitialFocus(box);
-        y += 104; // under the box's character count
+        y += boxHeight + 14; // under the box's character count
         addRenderableWidget(Checkbox.builder(Component.translatable("slopmatica.report.attach_log"), font).pos(left, y).selected(attachLog)
             .tooltip(Tooltip.create(Component.translatable("slopmatica.report.attach_log.tooltip")))
             .onValueChange((c, v) -> attachLog = v).build());
@@ -99,7 +100,7 @@ public class BugReportScreen extends Screen {
             .tooltip(Tooltip.create(Component.translatable(loggedIn ? "slopmatica.report.anonymous.tooltip" : "slopmatica.report.anonymous.logged_out")))
             .onValueChange((c, v) -> anonymous = anonymousChoice = v).build());
         anon.active = loggedIn;
-        y += 30;
+        y += 26;
         Button send = addRenderableWidget(Button.builder(Component.translatable("slopmatica.report.send"), b -> send())
             .bounds(left, y, W / 2 - 3, 20).build());
         send.active = !sending;
@@ -165,10 +166,14 @@ public class BugReportScreen extends Screen {
             sending = false;
             if (error != null) {
                 status = Component.translatable("slopmatica.report.failed", error.getCause() != null ? error.getCause().getMessage() : error.getMessage()).getString();
-                rebuildWidgets();
+                if (minecraft.gui.screen() == this) {
+                    rebuildWidgets();
+                }
             } else {
                 com.sputnikboi.slopmatica.SlopmaticaActions.actionBar(Component.translatable("slopmatica.report.sent").withColor(com.sputnikboi.slopmatica.SlopmaticaActions.ACCENT));
-                onClose();
+                if (minecraft.gui.screen() == this) { // Not something opened while it was sending.
+                    onClose();
+                }
             }
         }, minecraft);
     }
@@ -178,7 +183,7 @@ public class BugReportScreen extends Screen {
         super.extractRenderState(g, mouseX, mouseY, a);
         g.centeredText(font, title, width / 2, 12, -1);
         if (!status.isEmpty()) {
-            g.centeredText(font, status, width / 2, height - 24, 0xFFFFD060);
+            g.centeredText(font, status, width / 2, height - 20, 0xFFFFD060);
         }
     }
 

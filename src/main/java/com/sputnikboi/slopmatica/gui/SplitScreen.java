@@ -89,7 +89,9 @@ public class SplitScreen extends Screen {
         SchematicSplitter.split(schematic, box, p -> progress = p).whenCompleteAsync((s, error) -> {
             if (error != null) {
                 Throwable cause = error.getCause() != null ? error.getCause() : error;
-                problem = cause instanceof OutOfMemoryError ? Component.translatable("slopmatica.split.memory").getString() : String.valueOf(cause.getMessage());
+                org.slf4j.LoggerFactory.getLogger("Slopmatica").error("Could not split {}", placement.name(), cause);
+                problem = cause instanceof OutOfMemoryError ? Component.translatable("slopmatica.split.memory").getString()
+                    : cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName();
                 return;
             }
             split = s;

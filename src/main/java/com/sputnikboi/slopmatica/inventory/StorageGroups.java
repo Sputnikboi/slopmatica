@@ -30,9 +30,9 @@ public final class StorageGroups {
 
     /**
      * A group. id: what the suggested grouping calls it (stable, for custom renames: "MATERIAL:WOOD", "tab:minecraft:combat");
-     * in a custom grouping, every suggested group merged into it, joined with "|"; "custom:" for groups the player made.
+     * in a custom grouping, "custom:" and its name. from: the suggested groups in it (none for a group the player made).
      */
-    public record Group(String id, Component name, int order, List<Total> items) {
+    public record Group(String id, Component name, int order, List<Total> items, List<String> from) {
         public int stacks() {
             return items.stream().mapToInt(Total::stacks).sum();
         }
@@ -78,7 +78,7 @@ public final class StorageGroups {
                 Component target = moved != null ? Component.literal(moved) : name;
                 String key = target.getString().toLowerCase(Locale.ROOT);
                 int o = order++;
-                out.computeIfAbsent(key, k -> new Group("", target, o, new ArrayList<>())).items().add(t);
+                out.computeIfAbsent(key, k -> new Group("custom:" + k, target, o, new ArrayList<>(), ids.computeIfAbsent(k, x -> new ArrayList<>()))).items().add(t);
                 if (moved == null) {
                     List<String> l = ids.computeIfAbsent(key, k -> new ArrayList<>());
                     if (!l.contains(g.id())) {
@@ -87,12 +87,7 @@ public final class StorageGroups {
                 }
             }
         }
-        List<Group> result = new ArrayList<>();
-        out.forEach((key, g) -> {
-            List<String> from = ids.get(key);
-            result.add(new Group(from == null ? "custom:" + g.name().getString() : String.join("|", from), g.name(), g.order(), g.items()));
-        });
-        return result;
+        return new ArrayList<>(out.values());
     }
 
     public static List<Group> groups(Minecraft minecraft, List<Total> totals, StorageGrouping by) {
@@ -137,7 +132,7 @@ public final class StorageGroups {
             }
             String id = key instanceof Enum<?> e ? by + ":" + e.name()
                 : key instanceof CreativeModeTab tab ? "tab:" + BuiltInRegistries.CREATIVE_MODE_TAB.getKey(tab) : by + ":" + key;
-            out.computeIfAbsent(key, k -> new Group(id, name, order, new ArrayList<>())).items().add(t);
+            out.computeIfAbsent(key, k -> new Group(id, name, order, new ArrayList<>(), List.of(id))).items().add(t);
         }
         Comparator<Total> within = by == StorageGrouping.COLOR
             ? Comparator.comparingLong((Total t) -> ColorKey.key(ItemColors.of(minecraft, t.item()))).thenComparingInt(t -> BuiltInRegistries.ITEM.getId(t.item()))

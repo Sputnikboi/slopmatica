@@ -101,7 +101,7 @@ public final class Clipboard {
         }
         for (int cx = SectionPos.blockToSectionCoord(box.minX()); cx <= SectionPos.blockToSectionCoord(box.maxX()); cx++) {
             for (int cz = SectionPos.blockToSectionCoord(box.minZ()); cz <= SectionPos.blockToSectionCoord(box.maxZ()); cz++) {
-                if (!level.hasChunk(cx, cz)) {
+                if (!com.sputnikboi.slopmatica.verify.Chunks.loaded(level, cx, cz)) {
                     error("Part of the selection isn't loaded; move closer and copy again");
                     return;
                 }
@@ -228,6 +228,10 @@ public final class Clipboard {
             TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
             if (!entity.save(output)) {
                 continue; // Passengers are saved with what they ride.
+            }
+            BlockPos in = entity instanceof HangingEntity hanging ? hanging.getPos() : entity.blockPosition();
+            if (!Selection.INSTANCE.contains(in.getX(), in.getY(), in.getZ())) {
+                continue; // In the box around the selection, but not in its shape.
             }
             Vec3 pos = entity.position().subtract(min.getX(), min.getY(), min.getZ());
             BlockPos blockPos = entity instanceof HangingEntity hanging ? hanging.getPos().subtract(min) : BlockPos.containing(pos);

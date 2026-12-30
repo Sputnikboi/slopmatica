@@ -40,6 +40,8 @@ public final class SettingsProfiles {
     /** The list has been loaded from the server at least once. */
     private volatile boolean known;
     private long pushDue;
+    /** The profile's settings when this instance last had the same: what differs now was changed here. */
+    private @Nullable JsonObject synced;
 
     private SettingsProfiles() {
     }
@@ -76,6 +78,14 @@ public final class SettingsProfiles {
                 mc.gui.setScreen(new ProfilePickerScreen(mc.gui.screen()));
             });
         } else if (config.cloudProfileSync && config.cloudProfile != null) {
+            pull(config.cloudProfile, false, () -> { });
+        }
+    }
+
+    /** At startup, while logged in from before: changes made in another instance since this one last ran. */
+    public void onStart() {
+        SlopmaticaConfig config = SlopmaticaConfig.get();
+        if (CloudSync.INSTANCE.loggedIn() && config.cloudProfileSync && config.cloudProfile != null) {
             pull(config.cloudProfile, false, () -> { });
         }
     }
@@ -136,6 +146,7 @@ public final class SettingsProfiles {
                         com.sputnikboi.slopmatica.render.HologramRenderer.INSTANCE.rebuildAll();
                     }
                     follow(id, updated);
+                    synced = settings;
                     done.run();
                 });
                 status = "Using \"" + json.get("name").getAsString() + "\"";
@@ -186,6 +197,18 @@ public final class SettingsProfiles {
         }
     }
 
+    /** The cloud's settings, with those that differ from {@code before} in {@code mine} taken from there. */
+    static JsonObject merge(JsonObject cloud, JsonObject before, JsonObject mine) {
+        JsonObject out = cloud.deepCopy();
+        for (var e : mine.entrySet()) {
+            JsonElement was = before.get(e.getKey());
+            if (was != null && !was.equals(e.getValue())) {
+                out.add(e.getKey(), e.getValue());
+            }
+        }
+        return out;
+    }
+
     private boolean suppress;
 
     /** From {@link SlopmaticaConfig#save}: upload the changes in a moment, once edits settle. */
@@ -205,16 +228,33 @@ public final class SettingsProfiles {
         if (id == null || !config.cloudProfileSync) {
             return;
         }
-        JsonObject body = new JsonObject();
-        body.add("settings", config.shareableJson());
+        JsonObject before = synced;
         Util.ioPool().execute(() -> {
             try {
+                // Changed in another instance meanwhile: take that in first, and only put what was changed here on top.
+                JsonObject cloud = CloudSync.INSTANCE.getJson("/api/profiles/" + id);
+                boolean newer = before != null && cloud.has("updated") && cloud.get("updated").getAsLong() > config.cloudProfilePulled;
+                JsonObject settings = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                    JsonObject mine = config.shareableJson();
+                    if (newer) {
+                        config.applyShared(merge(cloud.getAsJsonObject("settings"), before, mine));
+                        saveQuietly(config);
+                        com.sputnikboi.slopmatica.render.HologramRenderer.INSTANCE.rebuildAll();
+                    }
+                    return config.shareableJson();
+                }, Minecraft.getInstance()).join();
+                JsonObject body = new JsonObject();
+                body.add("settings", settings);
                 var response = CloudSync.INSTANCE.request("PUT", "/api/profiles/" + id, HttpRequest.BodyPublishers.ofString(body.toString()),
                     Map.of("Content-Type", "application/json"), true);
                 JsonObject json = com.google.gson.JsonParser.parseString(response.body()).getAsJsonObject();
                 if (json.has("updated")) {
                     long updated = json.get("updated").getAsLong();
-                    Minecraft.getInstance().execute(() -> config.cloudProfilePulled = updated);
+                    Minecraft.getInstance().execute(() -> {
+                        config.cloudProfilePulled = updated;
+                        synced = settings;
+                        saveQuietly(config);
+                    });
                 }
             } catch (Exception e) {
                 LOGGER.warn("Could not upload settings to the cloud profile", e);

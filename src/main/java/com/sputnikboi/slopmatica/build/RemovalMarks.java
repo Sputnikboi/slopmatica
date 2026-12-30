@@ -43,6 +43,15 @@ public final class RemovalMarks implements BlockChanges.Listener {
     private static final long MAX_MARK = 2_000_000;
 
     private final Map<String, LongOpenHashSet> marks = new HashMap<>();
+    /** Marked blocks broken a moment ago, in case the server refuses it. */
+    private final Map<Long, Broken> broken = new HashMap<>();
+    private static final long REFUSED_MS = 3000;
+
+    private record Broken(BlockState state, long at) {
+    }
+
+    /** The dimension the outline was made for. */
+    private @Nullable String outlined;
     private @Nullable Path file;
     private boolean dirty;
     private int saveIn;
@@ -103,7 +112,7 @@ public final class RemovalMarks implements BlockChanges.Listener {
         LongOpenHashSet set = here();
         int[] added = {0};
         boolean ok = sel.forEach(MAX_MARK * 4, p -> {
-            if (level.hasChunk(SectionPos.blockToSectionCoord(p.getX()), SectionPos.blockToSectionCoord(p.getZ())) && !gone(level.getBlockState(p))
+            if (com.sputnikboi.slopmatica.verify.Chunks.loaded(level, SectionPos.blockToSectionCoord(p.getX()), SectionPos.blockToSectionCoord(p.getZ())) && !gone(level.getBlockState(p))
                 && set.add(p.asLong())) {
                 added[0]++;
             }
@@ -161,10 +170,22 @@ public final class RemovalMarks implements BlockChanges.Listener {
 
     @Override
     public void blockChanged(BlockPos pos, BlockState old, BlockState now) {
+        String dim = dimension();
+        LongOpenHashSet set = dim == null ? null : marks.get(dim);
+        if (set == null) {
+            return;
+        }
+        long key = pos.asLong(), time = net.minecraft.util.Util.getMillis();
         if (gone(now)) {
-            String dim = dimension();
-            LongOpenHashSet set = dim == null ? null : marks.get(dim);
-            if (set != null && set.remove(pos.asLong())) {
+            if (set.remove(key)) {
+                broken.values().removeIf(b -> time - b.at() > REFUSED_MS);
+                broken.put(key, new Broken(old, time));
+                changed();
+            }
+        } else if (!broken.isEmpty()) {
+            // The server put the same block straight back (spawn protection, lag): it wasn't dug out after all.
+            Broken b = broken.remove(key);
+            if (b != null && b.state() == now && time - b.at() <= REFUSED_MS && set.add(key)) {
                 changed();
             }
         }
@@ -175,7 +196,7 @@ public final class RemovalMarks implements BlockChanges.Listener {
         Minecraft mc = Minecraft.getInstance();
         String dim = dimension();
         LongOpenHashSet set = dim == null ? null : marks.get(dim);
-        if (set == null || set.isEmpty() || mc.level == null || !mc.level.hasChunk(chunkX, chunkZ)) {
+        if (set == null || set.isEmpty() || mc.level == null || !com.sputnikboi.slopmatica.verify.Chunks.loaded(mc.level, chunkX, chunkZ)) {
             return;
         }
         // Dug out while this chunk wasn't loaded (or by someone else): take those off.
@@ -188,6 +209,12 @@ public final class RemovalMarks implements BlockChanges.Listener {
     }
 
     public void tick(Minecraft mc) {
+        String dim = dimension();
+        if (!java.util.Objects.equals(dim, outlined)) {
+            outlined = dim;
+            broken.clear();
+            outline.changed();
+        }
         if (dirty && --saveIn <= 0) {
             save();
         }

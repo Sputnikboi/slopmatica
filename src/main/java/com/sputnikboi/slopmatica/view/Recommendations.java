@@ -103,7 +103,7 @@ public final class Recommendations {
                 int x = box.minX() + (stepsX == 1 ? 0 : i * (box.getXSpan() - 1) / (stepsX - 1));
                 int z = box.minZ() + (stepsZ == 1 ? 0 : j * (box.getZSpan() - 1) / (stepsZ - 1));
                 pos.set(x, box.minY(), z);
-                if (!mc.level.hasChunk(x >> 4, z >> 4)) {
+                if (!com.sputnikboi.slopmatica.verify.Chunks.loaded(mc.level, x >> 4, z >> 4)) {
                     continue;
                 }
                 total++;

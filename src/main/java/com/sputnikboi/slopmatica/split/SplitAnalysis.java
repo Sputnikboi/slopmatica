@@ -428,7 +428,7 @@ public final class SplitAnalysis {
         int water = anyWater ? addGroup(groups, Type.WATER, 1, 0, 0) : -1;
         int[] peakOf = new int[layer], saddleOf = new int[layer];
         Arrays.fill(peakOf, -1);
-        List<int[]> peaks = anyNatural ? findPeaks(height, peakOf, saddleOf) : List.of();
+        List<int[]> peaks = anyNatural ? findPeaks(height, peakOf, saddleOf) : new ArrayList<>(); // Sorted below, so not List.of().
         // Numbered from the highest.
         peaks.sort(Comparator.comparingInt((int[] p) -> -p[1]));
         int[] peakGroup = new int[peaks.size()];

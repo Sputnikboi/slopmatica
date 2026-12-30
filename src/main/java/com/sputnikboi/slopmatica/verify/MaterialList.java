@@ -13,6 +13,10 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FlowerPotBlock;
+import net.minecraft.world.level.block.GrowingPlantBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -83,7 +87,7 @@ public final class MaterialList {
             BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
             for (int x = box.minX(); x <= box.maxX(); x++) {
                 for (int z = box.minZ(); z <= box.maxZ(); z++) {
-                    boolean loaded = level.hasChunk(SectionPos.blockToSectionCoord(x), SectionPos.blockToSectionCoord(z));
+                    boolean loaded = Chunks.loaded(level, SectionPos.blockToSectionCoord(x), SectionPos.blockToSectionCoord(z));
                     for (int y = box.minY(); y <= box.maxY(); y++) {
                         BlockState want = t.stateAt(x, y, z);
                         if (want == null || want.isAir()) {
@@ -97,7 +101,14 @@ public final class MaterialList {
                                 c[1]++;
                             }
                         }
-                        Item item = want.getBlock().asItem();
+                        BlockState have = loaded ? level.getBlockState(pos.set(x, y, z)) : null;
+                        Item plant = pottedFor(want);
+                        if (plant != null) {
+                            int[] c = live.counts.computeIfAbsent(plant, k -> new int[2]);
+                            c[0]++;
+                            c[1] += pottedMissing(want, have) ? 1 : 0;
+                        }
+                        Item item = itemFor(want);
                         int n = itemCount(want);
                         if (item == Items.AIR || n == 0) {
                             continue;
@@ -108,22 +119,14 @@ public final class MaterialList {
                         }
                         int[] c = live.counts.computeIfAbsent(item, k -> new int[2]);
                         c[0] += n;
+                        c[1] += shortfall(want, have);
                         if (!loaded) {
-                            c[1] += n;
                             live.unloaded++;
-                            continue;
-                        }
-                        if (missing(BlockMatcher.compare(want, level.getBlockState(pos.set(x, y, z))))) {
-                            c[1] += n;
                         }
                     }
                 }
             }
             return live;
-        }
-
-        private static boolean missing(BlockStatus status) {
-            return status == BlockStatus.MISSING || status == BlockStatus.WRONG;
         }
 
         /** False once a chunk in it loaded or unloaded: count again. */
@@ -153,12 +156,19 @@ public final class MaterialList {
                     version++;
                 }
             }
-            Item item = want.getBlock().asItem();
-            int n = itemCount(want);
-            if (item == Items.AIR || n == 0) {
+            Item plant = pottedFor(want);
+            if (plant != null) {
+                int d = (pottedMissing(want, now) ? 1 : 0) - (pottedMissing(want, old) ? 1 : 0);
+                if (d != 0) {
+                    counts.computeIfAbsent(plant, k -> new int[2])[1] += d;
+                    version++;
+                }
+            }
+            Item item = itemFor(want);
+            if (item == Items.AIR) {
                 return;
             }
-            int d = (missing(BlockMatcher.compare(want, now)) ? n : 0) - (missing(BlockMatcher.compare(want, old)) ? n : 0);
+            int d = shortfall(want, now) - shortfall(want, old);
             if (d != 0) {
                 counts.computeIfAbsent(item, k -> new int[2])[1] += d;
                 version++;
@@ -233,6 +243,69 @@ public final class MaterialList {
     /** True when the world doesn't hold the source the schematic's block has (see {@link #bucketFor}). */
     public static boolean fluidMissing(BlockState want, BlockState have) {
         return !have.getFluidState().isSourceOfType(want.getFluidState().getType());
+    }
+
+    /** Blocks with no item of their own that grow or are placed from another one's. */
+    private static final Map<Block, Item> GROWN_FROM = Map.of(
+        Blocks.KELP_PLANT, Items.KELP, Blocks.TWISTING_VINES_PLANT, Items.TWISTING_VINES, Blocks.WEEPING_VINES_PLANT, Items.WEEPING_VINES,
+        Blocks.CAVE_VINES_PLANT, Items.GLOW_BERRIES, Blocks.BAMBOO_SAPLING, Items.BAMBOO);
+
+    /** The item that builds a block, air when none does. A potted plant's is the pot (see {@link #pottedFor}). */
+    public static Item itemFor(BlockState state) {
+        if (state.getBlock() instanceof FlowerPotBlock) {
+            return Items.FLOWER_POT;
+        }
+        Item grown = GROWN_FROM.get(state.getBlock());
+        return grown != null ? grown : state.getBlock().asItem();
+    }
+
+    /** The plant in a flower pot, which is an item of its own; null for anything else. */
+    public static @Nullable Item pottedFor(BlockState state) {
+        if (!(state.getBlock() instanceof FlowerPotBlock pot)) {
+            return null;
+        }
+        Item plant = pot.getPotted().asItem();
+        return plant == Items.AIR ? null : plant;
+    }
+
+    /** {@code have} null: not loaded, so missing. */
+    public static boolean pottedMissing(BlockState want, @Nullable BlockState have) {
+        return have == null || have.getBlock() != want.getBlock();
+    }
+
+    /** How many of its item a block still takes: all of it, or what is left to add to a slab, candles, snow layers... */
+    public static int shortfall(BlockState want, @Nullable BlockState have) {
+        int n = itemCount(want);
+        if (n == 0 || have == null) {
+            return n;
+        }
+        BlockStatus status = BlockMatcher.compare(want, have);
+        boolean there = status == BlockStatus.MATCH || status == BlockStatus.VARIANT
+            || want.getBlock() instanceof FlowerPotBlock && have.getBlock() instanceof FlowerPotBlock
+            || want.getBlock() instanceof GrowingPlantBlock && have.getBlock() instanceof GrowingPlantBlock && itemFor(want) == itemFor(have);
+        return there ? Math.max(0, n - Math.max(1, itemCount(have))) : n;
+    }
+
+    /** Whether any of the items is what this block is built from: its item, the plant in its pot or its water. */
+    public static boolean usesAny(java.util.Set<Item> items, BlockState state) {
+        if (items.contains(itemFor(state))) {
+            return true;
+        }
+        Item plant = pottedFor(state), bucket = bucketFor(state);
+        return plant != null && items.contains(plant) || bucket != null && items.contains(bucket);
+    }
+
+    /** 1234 -> "1,234 (19×64 + 18)", so you know how many stacks to grab; in stacks of 16 for signs and the like. */
+    public static String amount(Item item, int n) {
+        return amount(new ItemStack(item).getMaxStackSize(), n);
+    }
+
+    static String amount(int max, int n) {
+        if (n < max || max == 1) {
+            return String.format(java.util.Locale.ROOT, "%,d", n);
+        }
+        int rest = n % max;
+        return String.format(java.util.Locale.ROOT, "%,d (%d×%d%s)", n, n / max, max, rest == 0 ? "" : " + " + rest);
     }
 
     public static int itemCount(BlockState state) {

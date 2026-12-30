@@ -112,6 +112,7 @@ public final class QuickMenu {
             }
         }
         while (mc.options.keyInventory.consumeClick()) {
+            close(mc); // Or letting go of the key would run a slot once the editor closes.
             mc.gui.setScreen(new QuickMenuEditScreen(null, false));
             return;
         }
