@@ -18,7 +18,7 @@ actual model:
 
 - **M** opens the menu: load schematics (with search across subfolders), manage placements,
   options.
-- **J** opens the Quick Menu (a hotbar or a wheel of actions), **K** the build view (free camera,
+- **X** opens the Quick Menu (a hotbar or a wheel of actions), **K** the build view (free camera,
   move/select/crop tools; **V** saves the selection there), **B** sets a selection corner.
 - Every keybind lives in vanilla Options > Controls > Key Binds > Slopmatica (or the menu's
   Options > Key Binds...).
